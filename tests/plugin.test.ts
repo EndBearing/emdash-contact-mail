@@ -1,0 +1,179 @@
+import { afterEach, describe, expect, it } from "vitest";
+
+import { createPluginTestHost, type PluginTestHost } from "@emdash-cms/plugin-test";
+
+let host: PluginTestHost | undefined;
+
+afterEach(async () => {
+	await host?.dispose();
+	host = undefined;
+});
+
+type Config = {
+	found: boolean;
+	id?: string;
+	lang?: string;
+	fields?: Array<{ key: string; type: string }>;
+	texts?: Record<string, string>;
+	messages?: Record<string, string>;
+};
+type AdminResponse = { blocks: Array<Record<string, unknown>>; toast?: { message: string; type: string } };
+
+const config = (h: PluginTestHost, path: string) =>
+	h.invokeRoute("config", undefined, { method: "GET", url: `https://example.test/_emdash/api/plugins/contact-mail/config?path=${encodeURIComponent(path)}` }) as Promise<Config>;
+const admin = (h: PluginTestHost, input: Record<string, unknown>) => h.invokeRoute("admin", { page: "/forms", ...input }) as Promise<AdminResponse>;
+
+describe("config", () => {
+	it("creates the default Japanese form at /contact", async () => {
+		host = await createPluginTestHost();
+		const c = await config(host, "/contact");
+		expect(c.found).toBe(true);
+		expect(c.lang).toBe("ja");
+		expect(c.fields?.map((f) => f.key)).toEqual(["name", "email", "message"]);
+		expect(c.texts?.title).toBe("お問い合わせ");
+	});
+
+	it("returns found: false for an unknown URL", async () => {
+		host = await createPluginTestHost();
+		expect((await config(host, "/nope")).found).toBe(false);
+	});
+});
+
+describe("forms admin", () => {
+	it("adds a second form with its own URL and language", async () => {
+		host = await createPluginTestHost();
+		await config(host, "/contact");
+		const added = await admin(host, { type: "block_action", action_id: "add_form" });
+		expect(added.toast?.type).toBe("success");
+
+		const forms = (await host.kv.get<Array<{ id: string; path: string }>>("forms"))!;
+		expect(forms.map((f) => f.path)).toEqual(["/contact", "/contact-2"]);
+		const id = forms[1]!.id;
+
+		const saved = await admin(host, {
+			type: "form_submit",
+			action_id: "save_basic",
+			block_id: `form:${id}`,
+			values: { name: "Work", path: "/Job/Apply/", lang: "en", notifyTo: "", enabled: true },
+		});
+		expect(saved.toast?.type).toBe("success");
+
+		const c = await config(host, "/job/apply");
+		expect(c.found).toBe(true);
+		expect(c.lang).toBe("en");
+		expect(c.messages?.["public.required"]).toBe("Required");
+	});
+
+	it("rejects a URL another form already uses", async () => {
+		host = await createPluginTestHost();
+		await config(host, "/contact");
+		await admin(host, { type: "block_action", action_id: "add_form" });
+		const forms = (await host.kv.get<Array<{ id: string }>>("forms"))!;
+		const res = await admin(host, {
+			type: "form_submit",
+			action_id: "save_basic",
+			block_id: `form:${forms[1]!.id}`,
+			values: { name: "x", path: "/contact", lang: "ja", notifyTo: "", enabled: true },
+		});
+		expect(res.toast?.type).toBe("error");
+	});
+
+	it("renames a field key and updates the email templates", async () => {
+		host = await createPluginTestHost();
+		await config(host, "/contact");
+		const [form] = (await host.kv.get<Array<{ id: string }>>("forms"))!;
+		await admin(host, {
+			type: "form_submit",
+			action_id: "save_field",
+			block_id: `field:${form!.id}:name`,
+			values: { label: "Full name", key: "full_name", type: "text", required: true },
+		});
+		const [after] = (await host.kv.get<Array<{ fields: Array<{ key: string }>; adminMail: { subject: string } }>>("forms"))!;
+		expect(after!.fields.map((f) => f.key)).toContain("full_name");
+		expect(after!.adminMail.subject).toContain("{{full_name}}");
+	});
+});
+
+describe("send", () => {
+	it("returns field errors in the form's language without storing input", async () => {
+		host = await createPluginTestHost();
+		const c = await config(host, "/contact");
+		const res = (await host.invokeRoute("send", { form: c.id, values: { name: "", email: "bad", message: "" }, token: "t" })) as {
+			ok: boolean;
+			fields: Record<string, string>;
+		};
+		expect(res.ok).toBe(false);
+		expect(res.fields.name).toBe("お名前を入力してください。");
+		expect(res.fields.email).toBe("メールアドレスの形式で入力してください。");
+		expect(await host.storage("deliveries").list()).toEqual([]);
+	});
+
+	it("rejects an unknown form", async () => {
+		host = await createPluginTestHost();
+		const res = (await host.invokeRoute("send", { form: "nope", values: {} })) as { ok: boolean };
+		expect(res.ok).toBe(false);
+	});
+});
+
+describe("admin pages (Block Kit validated by the host)", () => {
+	it("renders the forms list, a form, the field editor and the log in Japanese and English", async () => {
+		const { createPluginRuntimeTestHost } = await import("@emdash-cms/plugin-test");
+		const rt = await createPluginRuntimeTestHost();
+		try {
+			const ja = await rt.admin.loadPage("/forms", { locale: "ja" });
+			expect(JSON.stringify(ja.blocks)).toContain("お問い合わせフォーム");
+			const en = await rt.admin.loadPage("/forms", { locale: "en" });
+			expect(JSON.stringify(en.blocks)).toContain("Contact forms");
+
+			const forms = (await rt.transport.invokeRoute("config", undefined, {
+				method: "GET",
+				url: "https://example.test/x?path=/contact",
+			})) as { id: string };
+			const edit = await rt.admin.act("/forms", "edit_form", { value: { form: forms.id }, locale: "en" });
+			expect(JSON.stringify(edit.blocks)).toContain("Notification email");
+			const field = await rt.admin.act("/forms", "edit_field", { value: { form: forms.id, field: "name" }, locale: "ja" });
+			expect(JSON.stringify(field.blocks)).toContain("差し込み用の名前");
+			const added = await rt.admin.act("/forms", "add_form", { locale: "ja" });
+			expect(added.toast?.type).toBe("success");
+
+			const log = await rt.admin.loadPage("/log", { locale: "en" });
+			expect(JSON.stringify(log.blocks)).toContain("Contact delivery log");
+			const widget = await rt.admin.loadWidget("log", { locale: "ja" });
+			expect(JSON.stringify(widget.blocks)).toContain("入力の文字数");
+		} finally {
+			await rt.dispose();
+		}
+	});
+});
+
+describe("settings page", () => {
+	it("saves shared settings in the admin's language and encrypts the secret", async () => {
+		// テスト用の暗号鍵（emdash secrets generate と同じ形）。本物の鍵ではない
+		const bytes = crypto.getRandomValues(new Uint8Array(32));
+		process.env.EMDASH_ENCRYPTION_KEY = `emdash_enc_v1_${Buffer.from(bytes).toString("base64url")}`;
+		const { createPluginRuntimeTestHost } = await import("@emdash-cms/plugin-test");
+		const rt = await createPluginRuntimeTestHost();
+		try {
+			const en = await rt.admin.loadPage("/settings", { locale: "en" });
+			expect(JSON.stringify(en.blocks)).toContain("Contact Mail settings");
+			const saved = await rt.admin.submit(
+				"/settings",
+				"save_settings",
+				{ notifyTo: "owner@example.com", siteKey: "site-key", secret: "top-secret", perHour: 7 },
+				{ blockId: "settings", locale: "ja" },
+			);
+			expect(saved.toast?.type).toBe("success");
+			expect(JSON.stringify(saved.blocks)).toContain("Contact Mail の設定");
+			expect(await rt.inspect.setting("notifyTo")).toBe("owner@example.com");
+			expect(await rt.inspect.setting("perHour")).toBe(7);
+			const raw = await rt.inspect.settings.raw("turnstileSecret");
+			expect(JSON.stringify(raw)).not.toContain("top-secret");
+
+			// 空のまま保存しても、シークレットキーは消えない
+			await rt.admin.submit("/settings", "save_settings", { notifyTo: "owner@example.com", siteKey: "site-key", secret: "", perHour: 7 }, { blockId: "settings" });
+			expect(await rt.inspect.settings.raw("turnstileSecret")).toEqual(raw);
+		} finally {
+			await rt.dispose();
+		}
+	});
+});

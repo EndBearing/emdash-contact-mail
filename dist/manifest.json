@@ -1,0 +1,115 @@
+{
+  "id": "contact-mail",
+  "version": "0.1.0",
+  "declaredAccess": {
+    "network": {
+      "request": {
+        "allowedHosts": [
+          "challenges.cloudflare.com"
+        ]
+      }
+    },
+    "email": {
+      "send": {}
+    }
+  },
+  "capabilities": [
+    "network:request",
+    "email:send"
+  ],
+  "allowedHosts": [
+    "challenges.cloudflare.com"
+  ],
+  "storage": {
+    "deliveries": {
+      "indexes": [
+        "createdAt",
+        "status"
+      ]
+    },
+    "limits": {
+      "indexes": [
+        "hour"
+      ]
+    }
+  },
+  "hooks": [],
+  "routes": [
+    {
+      "name": "config",
+      "methods": [
+        "GET"
+      ],
+      "request": {
+        "body": "none"
+      },
+      "public": true,
+      "cacheControl": "no-store"
+    },
+    {
+      "name": "send",
+      "methods": [
+        "POST"
+      ],
+      "request": {
+        "body": "json",
+        "maxBytes": 65536
+      },
+      "public": true
+    },
+    "admin"
+  ],
+  "admin": {
+    "settingsSchema": {
+      "notifyTo": {
+        "label": "送信先のメールアドレス / Recipient email",
+        "description": "フォームに送信先がないときに使う / Used when a form has no recipient of its own",
+        "type": "email"
+      },
+      "turnstileSiteKey": {
+        "label": "Turnstile のサイトキー / Turnstile site key",
+        "description": "Cloudflare Turnstile Site Key",
+        "type": "string"
+      },
+      "turnstileSecret": {
+        "label": "Turnstile のシークレットキー / Turnstile secret key",
+        "description": "Cloudflare Turnstile Secret Key",
+        "type": "secret"
+      },
+      "perHour": {
+        "label": "1 時間あたりの送信上限（同じ送り主、全フォーム合計） / Messages per hour per sender",
+        "type": "number",
+        "default": 5,
+        "min": 1,
+        "max": 100
+      }
+    },
+    "pages": [
+      {
+        "path": "/forms",
+        "label": "Forms",
+        "icon": "list",
+        "group": "Contact Mail"
+      },
+      {
+        "path": "/log",
+        "label": "Delivery log",
+        "icon": "mail",
+        "group": "Contact Mail"
+      },
+      {
+        "path": "/settings",
+        "label": "Settings",
+        "icon": "gear",
+        "group": "Contact Mail"
+      }
+    ],
+    "widgets": [
+      {
+        "id": "log",
+        "title": "Contact Mail",
+        "size": "full"
+      }
+    ]
+  }
+}

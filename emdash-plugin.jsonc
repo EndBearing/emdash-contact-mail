@@ -1,0 +1,65 @@
+{
+	"$schema": "./node_modules/@emdash-cms/plugin-cli/schemas/emdash-plugin.schema.json",
+
+	"slug": "contact-mail",
+	// 公開するときに、自分の Atmosphere（Bluesky）アカウントの DID かハンドルに差し替える
+	"publisher": "did:plc:replace-before-publish",
+
+	"license": "MIT",
+	"author": { "name": "Endbear" },
+	"security": { "url": "https://github.com/EndBearing/aws-emdash/issues" },
+	"description": "Send contact form messages by email without storing them. Keeps only a delivery log.",
+
+	// Trust contract — what runtime APIs the plugin asks for.
+	// email:send       届いたお問い合わせを、サイトのメール設定で送る
+	// network:request  Cloudflare Turnstile で、送り主が人か確かめる（challenges.cloudflare.com だけ）
+	"capabilities": ["email:send", "network:request"],
+	"allowedHosts": ["challenges.cloudflare.com"],
+
+	// 名前・メールアドレス・本文は保存しない。
+	// deliveries: 送信の記録（日時、結果、失敗の理由、入力の文字数）
+	// limits:     送信回数の制限。送り主の IP はソルト付きのハッシュにしてから数える
+	"storage": {
+		"deliveries": { "indexes": ["createdAt", "status"] },
+		"limits": { "indexes": ["hour"] }
+	},
+
+	"admin": {
+		// サイドメニューでは「Contact Mail」フォルダにまとめる（group）。
+		// サンドボックスのプラグインのメニュー名は翻訳されないため、短い英語にする。
+		// 画面の中の文言は src/i18n.ts の翻訳ファイルで、管理者の言語に合わせて切り替わる。
+		// settingsSchema は、シークレットキーを暗号化して保存するための宣言。編集は /settings（翻訳あり）で行う。
+		// 注意：EmDash 1.6.0 では、Plugins の一覧の「Plugin pages」ボタンがページ名なしで開くため
+		// INVALID_PLUGIN_UI_CONTEXT になる。管理ページは左のメニューから開く
+		"pages": [
+			{ "path": "/forms", "label": "Forms", "icon": "list", "group": "Contact Mail" },
+			{ "path": "/log", "label": "Delivery log", "icon": "mail", "group": "Contact Mail" },
+			{ "path": "/settings", "label": "Settings", "icon": "gear", "group": "Contact Mail" }
+		],
+		"widgets": [{ "id": "log", "title": "Contact Mail", "size": "full" }],
+		"settingsSchema": {
+			"notifyTo": {
+				"type": "email",
+				"label": "送信先のメールアドレス / Recipient email",
+				"description": "フォームに送信先がないときに使う / Used when a form has no recipient of its own"
+			},
+			"turnstileSiteKey": {
+				"type": "string",
+				"label": "Turnstile のサイトキー / Turnstile site key",
+				"description": "Cloudflare Turnstile Site Key"
+			},
+			"turnstileSecret": {
+				"type": "secret",
+				"label": "Turnstile のシークレットキー / Turnstile secret key",
+				"description": "Cloudflare Turnstile Secret Key"
+			},
+			"perHour": {
+				"type": "number",
+				"label": "1 時間あたりの送信上限（同じ送り主、全フォーム合計） / Messages per hour per sender",
+				"default": 5,
+				"min": 1,
+				"max": 100
+			}
+		}
+	}
+}
