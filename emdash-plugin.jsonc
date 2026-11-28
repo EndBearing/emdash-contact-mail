@@ -2,8 +2,8 @@
 	"$schema": "./node_modules/@emdash-cms/plugin-cli/schemas/emdash-plugin.schema.json",
 
 	"slug": "contact-mail",
-	// 公開するときに、自分の Atmosphere（Bluesky）アカウントの DID かハンドルに差し替える
-	"publisher": "did:plc:replace-before-publish",
+	// 公開者：@endbear.dev。ハンドルを変えても変わらない DID で書く
+	"publisher": "did:plc:uqud2gmv5zfydrntyacw56sq",
 
 	"license": "MIT",
 	"author": { "name": "Endbear" },
