@@ -40,12 +40,13 @@
 		"prepublishOnly": "npm run validate && npm test && npm run build"
 	},
 	"peerDependencies": {
-		"emdash": ">=1.6.0",
-		"astro": ">=5.0.0"
+		"astro": ">=5.0.0",
+		"emdash": ">=1.6.0"
 	},
 	"devDependencies": {
 		"@emdash-cms/plugin-cli": "0.13.7",
 		"@emdash-cms/plugin-test": "^0.2.6",
+		"astro": "^7.4.13",
 		"emdash": "^1.0.0",
 		"typescript": "^5.9.0",
 		"vitest": "^4.1.0"
