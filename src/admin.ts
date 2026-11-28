@@ -62,17 +62,17 @@ export async function formsPage(ctx: PluginContext, input: Interaction, lang: La
 						type: "table",
 						page_action_id: "forms_table",
 						columns: [
-							{ key: "name", label: L("admin.col.name") },
+							// 名前はボタン（押すと詳細）。Block Kit の表のリンクは特定のフォームを指せないため
+							{ key: "name", label: L("admin.col.name"), format: "element" },
 							{ key: "path", label: L("admin.col.url"), format: "code" },
 							{ key: "lang", label: L("admin.col.lang") },
 							{ key: "fields", label: L("admin.col.fields"), format: "number" },
 							{ key: "status", label: L("admin.col.status"), format: "badge" },
 							{ key: "updated", label: L("admin.col.updated"), format: "relative_time" },
-							{ key: "edit", label: L("admin.col.edit"), format: "element" },
 							{ key: "more", label: L("admin.col.more"), format: "element" },
 						],
 						rows: forms.map((f) => ({
-							name: f.name,
+							name: { type: "button", label: f.name, action_id: "edit_form", value: { form: f.id } },
 							path: f.path,
 							lang: L(`lang.${f.lang}` as MessageKey),
 							fields: f.fields.length,
@@ -82,7 +82,6 @@ export async function formsPage(ctx: PluginContext, input: Interaction, lang: La
 									: L("admin.status.open")
 								: L("admin.status.off"),
 							updated: f.updatedAt,
-							edit: { type: "button", label: L("admin.forms.edit"), action_id: "edit_form", value: { form: f.id } },
 							more: {
 								type: "menu",
 								label: L("admin.more"),
@@ -127,29 +126,29 @@ export async function formsPage(ctx: PluginContext, input: Interaction, lang: La
 				page_action_id: "fields_table",
 				columns: [
 					{ key: "no", label: L("admin.col.no"), format: "number" },
-					{ key: "label", label: L("admin.col.label") },
+					{ key: "label", label: L("admin.col.label"), format: "element" },
 					{ key: "key", label: L("admin.col.key"), format: "code" },
 					{ key: "type", label: L("admin.col.type") },
 					{ key: "required", label: L("admin.col.required"), format: "badge" },
 					{ key: "check", label: L("admin.col.check") },
-					{ key: "edit", label: L("admin.col.edit"), format: "element" },
 					{ key: "more", label: L("admin.col.more"), format: "element" },
 				],
 				rows: form.fields.map((f, i) => ({
 					no: i + 1,
-					label: f.label,
+					label: { type: "button", label: f.label, action_id: "edit_field", value: { form: form.id, field: f.key } },
 					key: `{{${f.key}}}`,
 					type: L(`type.${f.type}` as MessageKey) + (CHOICE_TYPES.includes(f.type) ? `（${f.options.join(" / ")}）` : ""),
 					required: f.required ? L("admin.required.yes") : null,
 					check: f.preset !== "none" ? L(`preset.${f.preset}` as MessageKey) : "",
-					edit: { type: "button", label: L("admin.fields.edit"), action_id: "edit_field", value: { form: form.id, field: f.key } },
 					more: {
 						type: "menu",
 						label: L("admin.more"),
 						action_id: "field_menu",
 						items: [
+							...(i > 1 ? [{ label: L("admin.fields.top"), value: `top:${form.id}:${f.key}` }] : []),
 							...(i > 0 ? [{ label: L("admin.fields.up"), value: `up:${form.id}:${f.key}` }] : []),
 							...(i < n - 1 ? [{ label: L("admin.fields.down"), value: `down:${form.id}:${f.key}` }] : []),
+							...(i < n - 2 ? [{ label: L("admin.fields.bottom"), value: `bottom:${form.id}:${f.key}` }] : []),
 							{ label: L("admin.fields.delete"), value: `delete:${form.id}:${f.key}` },
 						],
 					},
@@ -334,7 +333,8 @@ export async function formsPage(ctx: PluginContext, input: Interaction, lang: La
 					{ form: form.id, tab: TAB.fields },
 				);
 			}
-			input = { type: "block_action", action_id: op === "up" ? "move_up" : "move_down", value: { form: form.id, field: field.key } };
+			const moves: Record<string, string> = { top: "move_top", up: "move_up", down: "move_down", bottom: "move_bottom" };
+			input = { type: "block_action", action_id: moves[op ?? ""] ?? "back_form", value: { form: form.id, field: field.key, tab: TAB.fields } };
 		}
 		Object.assign(ref, input.value);
 	}
@@ -383,11 +383,15 @@ export async function formsPage(ctx: PluginContext, input: Interaction, lang: La
 				return fieldEditor(form, null);
 			case "edit_field":
 				return index >= 0 ? fieldEditor(form, form.fields[index]!) : view(form, TAB.fields, fail(L("admin.fields.notFound")));
+			case "move_top":
 			case "move_up":
-			case "move_down": {
-				const to = index + (input.action_id === "move_up" ? -1 : 1);
-				if (index >= 0 && to >= 0 && to < form.fields.length) {
-					[form.fields[index], form.fields[to]] = [form.fields[to]!, form.fields[index]!];
+			case "move_down":
+			case "move_bottom": {
+				const last = form.fields.length - 1;
+				const to = { move_top: 0, move_up: index - 1, move_down: index + 1, move_bottom: last }[input.action_id];
+				if (index >= 0 && to >= 0 && to <= last && to !== index) {
+					const [moved] = form.fields.splice(index, 1);
+					form.fields.splice(to, 0, moved!);
 					await save(form);
 				}
 				return view(get(form.id)!, TAB.fields);

@@ -186,6 +186,7 @@ describe("list tables", () => {
 			const list = await rt.admin.loadPage("/forms", { locale: "ja" });
 			const table = list.blocks.find((b) => b.type === "table") as { rows: Array<Record<string, unknown>> };
 			expect(table.rows[0]).toMatchObject({ path: "/contact", status: "受付中", fields: 3 });
+			expect(table.rows[0]!.edit).toBeUndefined();
 			const id = ((await rt.transport.invokeRoute("config", undefined, { method: "GET", url: "https://x.test/?path=/contact" })) as { id: string }).id;
 
 			// 項目を下へ
@@ -194,8 +195,19 @@ describe("list tables", () => {
 			const fieldsTable = panels[1]!.blocks.find((b) => b.type === "table")!;
 			expect(fieldsTable.rows!.map((r) => r.key)).toEqual(["{{email}}", "{{name}}", "{{message}}"]);
 
+			// 項目を先頭へ
+			const top = await rt.admin.act("/forms", "field_menu", { value: `top:${id}:message`, locale: "ja" });
+			const topRows = ((top.blocks.find((b) => b.type === "tab") as typeof moved.blocks[number] & { panels: typeof panels }).panels[1]!.blocks.find((b) => b.type === "table")!).rows!;
+			expect(topRows.map((r) => r.key)).toEqual(["{{message}}", "{{email}}", "{{name}}"]);
+
+			// 名前のボタンで詳細を開く
+			const nameCell = (table.rows[0]!.name as { action_id: string; value: unknown });
+			expect(nameCell.action_id).toBe("edit_form");
+			const opened = await rt.admin.act("/forms", nameCell.action_id, { value: nameCell.value, locale: "ja" });
+			expect(JSON.stringify(opened.blocks)).toContain("フォームを編集");
+
 			// 削除はまず確認画面
-			const confirm = await rt.admin.act("/forms", "field_menu", { value: `delete:${id}:message`, locale: "ja" });
+			const confirm = await rt.admin.act("/forms", "field_menu", { value: `delete:${id}:name`, locale: "ja" });
 			expect(JSON.stringify(confirm.blocks)).toContain("削除する");
 
 			// 複製
