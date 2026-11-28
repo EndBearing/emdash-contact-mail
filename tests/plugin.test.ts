@@ -177,3 +177,35 @@ describe("settings page", () => {
 		}
 	});
 });
+
+describe("list tables", () => {
+	it("shows forms and fields as tables, and the menu reorders, duplicates and confirms deletes", async () => {
+		const { createPluginRuntimeTestHost } = await import("@emdash-cms/plugin-test");
+		const rt = await createPluginRuntimeTestHost();
+		try {
+			const list = await rt.admin.loadPage("/forms", { locale: "ja" });
+			const table = list.blocks.find((b) => b.type === "table") as { rows: Array<Record<string, unknown>> };
+			expect(table.rows[0]).toMatchObject({ path: "/contact", status: "受付中", fields: 3 });
+			const id = ((await rt.transport.invokeRoute("config", undefined, { method: "GET", url: "https://x.test/?path=/contact" })) as { id: string }).id;
+
+			// 項目を下へ
+			const moved = await rt.admin.act("/forms", "field_menu", { value: `down:${id}:name`, locale: "ja" });
+			const panels = (moved.blocks.find((b) => b.type === "tab") as { panels: Array<{ blocks: Array<{ type: string; rows?: Array<{ key: string }> }> }> }).panels;
+			const fieldsTable = panels[1]!.blocks.find((b) => b.type === "table")!;
+			expect(fieldsTable.rows!.map((r) => r.key)).toEqual(["{{email}}", "{{name}}", "{{message}}"]);
+
+			// 削除はまず確認画面
+			const confirm = await rt.admin.act("/forms", "field_menu", { value: `delete:${id}:message`, locale: "ja" });
+			expect(JSON.stringify(confirm.blocks)).toContain("削除する");
+
+			// 複製
+			const dup = await rt.admin.act("/forms", "form_menu", { value: `duplicate:${id}`, locale: "ja" });
+			expect(dup.toast?.type).toBe("success");
+			const after = dup.blocks.find((b) => b.type === "table") as { rows: Array<Record<string, unknown>> };
+			expect(after.rows).toHaveLength(2);
+			expect(after.rows[1]).toMatchObject({ path: "/contact-2", status: "停止中" });
+		} finally {
+			await rt.dispose();
+		}
+	});
+});

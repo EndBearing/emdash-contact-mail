@@ -42,7 +42,9 @@ export async function formsPage(ctx: PluginContext, input: Interaction, lang: La
 
 	let forms = await loadForms(ctx);
 	const ref: Ref = input.value && typeof input.value === "object" ? (input.value as Ref) : { form: String(input.value ?? "") };
-	const save = async () => {
+	/** 保存する。touched を渡したフォームは「更新」の日時を今にする */
+	const save = async (touched?: FormDef) => {
+		if (touched) touched.updatedAt = new Date().toISOString();
 		await saveForms(ctx, forms);
 		forms = await loadForms(ctx);
 	};
@@ -54,42 +56,61 @@ export async function formsPage(ctx: PluginContext, input: Interaction, lang: La
 		blocks: [
 			{ type: "header", text: L("admin.forms.title") },
 			{ type: "context", text: L("admin.forms.intro") },
-			...(forms.length
-				? forms.flatMap((f) => [
-						{ type: "section", text: f.enabled ? f.name : `${f.name}（${L("admin.off")}）` },
-						{
-							type: "context",
-							text: L("admin.forms.summary", {
-								path: f.path,
-								lang: L(`lang.${f.lang}` as MessageKey),
-								n: f.fields.length,
-								reply: f.autoReply.enabled ? L("admin.on") : L("admin.off"),
-							}),
-						},
-						{
-							type: "actions",
-							elements: [
-								{ type: "button", label: L("admin.forms.edit"), action_id: "edit_form", value: { form: f.id }, style: "primary" },
-								{ type: "button", label: L("admin.forms.duplicate"), action_id: "duplicate_form", value: { form: f.id } },
-								{
-									type: "button",
-									label: L("admin.forms.delete"),
-									action_id: "delete_form",
-									value: { form: f.id },
-									style: "danger",
-									confirm: {
-										title: L("admin.forms.deleteTitle", { name: f.name }),
-										text: L("admin.forms.deleteText"),
-										confirm: L("admin.forms.delete"),
-										deny: L("admin.cancel"),
-									},
-								},
-							],
-						},
-						{ type: "divider" },
-					])
-				: [{ type: "empty", title: L("admin.forms.empty"), description: L("admin.forms.emptyHelp") }]),
 			{ type: "actions", elements: [{ type: "button", label: L("admin.forms.add"), action_id: "add_form", style: "primary" }] },
+			forms.length
+				? {
+						type: "table",
+						page_action_id: "forms_table",
+						columns: [
+							{ key: "name", label: L("admin.col.name") },
+							{ key: "path", label: L("admin.col.url"), format: "code" },
+							{ key: "lang", label: L("admin.col.lang") },
+							{ key: "fields", label: L("admin.col.fields"), format: "number" },
+							{ key: "status", label: L("admin.col.status"), format: "badge" },
+							{ key: "updated", label: L("admin.col.updated"), format: "relative_time" },
+							{ key: "edit", label: L("admin.col.edit"), format: "element" },
+							{ key: "more", label: L("admin.col.more"), format: "element" },
+						],
+						rows: forms.map((f) => ({
+							name: f.name,
+							path: f.path,
+							lang: L(`lang.${f.lang}` as MessageKey),
+							fields: f.fields.length,
+							status: f.enabled
+								? f.autoReply.enabled
+									? `${L("admin.status.open")}・${L("admin.status.reply")}`
+									: L("admin.status.open")
+								: L("admin.status.off"),
+							updated: f.updatedAt,
+							edit: { type: "button", label: L("admin.forms.edit"), action_id: "edit_form", value: { form: f.id } },
+							more: {
+								type: "menu",
+								label: L("admin.more"),
+								action_id: "form_menu",
+								items: [
+									{ label: L("admin.forms.duplicate"), value: `duplicate:${f.id}` },
+									{ label: L("admin.forms.delete"), value: `delete:${f.id}` },
+								],
+							},
+						})),
+					}
+				: { type: "empty", title: L("admin.forms.empty"), description: L("admin.forms.emptyHelp") },
+			...(forms.length ? [{ type: "context", text: L("admin.forms.count", { n: forms.length }) }] : []),
+		],
+	});
+
+	/** 削除の確認（メニューには確認ダイアログを付けられないので、画面で確かめる） */
+	const confirmDelete = (title: string, text: string, value: Ref, actionId: string, backAction: string, backValue?: Ref) => ({
+		blocks: [
+			{ type: "header", text: title },
+			{ type: "banner", variant: "alert", description: text },
+			{
+				type: "actions",
+				elements: [
+					{ type: "button", label: L("admin.delete.confirmButton"), action_id: actionId, value, style: "danger" },
+					{ type: "button", label: L("admin.cancel"), action_id: backAction, ...(backValue ? { value: backValue } : {}) },
+				],
+			},
 		],
 	});
 
@@ -100,38 +121,42 @@ export async function formsPage(ctx: PluginContext, input: Interaction, lang: La
 			...form.fields.filter((f) => f.type === "email").map((f) => ({ label: f.label, value: f.key })),
 		];
 		const vars = form.fields.map((f) => `{{${f.key}}}（${f.label}）`).join("、");
-		const fieldBlocks = form.fields.flatMap((f, i) => [
+		const fieldBlocks = [
 			{
-				type: "section",
-				text:
-					L("admin.fields.summary", { i: i + 1, label: f.label, type: L(`type.${f.type}` as MessageKey) }) +
-					(f.required ? `・${L("admin.fields.required")}` : "") +
-					(f.preset !== "none" ? `・${L(`preset.${f.preset}` as MessageKey)}` : "") +
-					(CHOICE_TYPES.includes(f.type) ? `（${f.options.join(" / ")}）` : ""),
-			},
-			{ type: "context", text: L("admin.fields.key", { key: f.key }) },
-			{
-				type: "actions",
-				elements: [
-					{ type: "button", label: L("admin.fields.edit"), action_id: "edit_field", value: { form: form.id, field: f.key }, style: "primary" },
-					...(i > 0 ? [{ type: "button", label: L("admin.fields.up"), action_id: "move_up", value: { form: form.id, field: f.key } }] : []),
-					...(i < n - 1 ? [{ type: "button", label: L("admin.fields.down"), action_id: "move_down", value: { form: form.id, field: f.key } }] : []),
-					{
-						type: "button",
-						label: L("admin.fields.delete"),
-						action_id: "delete_field",
-						value: { form: form.id, field: f.key },
-						style: "danger",
-						confirm: {
-							title: L("admin.fields.deleteTitle", { label: f.label }),
-							text: L("admin.fields.deleteText"),
-							confirm: L("admin.fields.delete"),
-							deny: L("admin.cancel"),
-						},
-					},
+				type: "table",
+				page_action_id: "fields_table",
+				columns: [
+					{ key: "no", label: L("admin.col.no"), format: "number" },
+					{ key: "label", label: L("admin.col.label") },
+					{ key: "key", label: L("admin.col.key"), format: "code" },
+					{ key: "type", label: L("admin.col.type") },
+					{ key: "required", label: L("admin.col.required"), format: "badge" },
+					{ key: "check", label: L("admin.col.check") },
+					{ key: "edit", label: L("admin.col.edit"), format: "element" },
+					{ key: "more", label: L("admin.col.more"), format: "element" },
 				],
+				rows: form.fields.map((f, i) => ({
+					no: i + 1,
+					label: f.label,
+					key: `{{${f.key}}}`,
+					type: L(`type.${f.type}` as MessageKey) + (CHOICE_TYPES.includes(f.type) ? `（${f.options.join(" / ")}）` : ""),
+					required: f.required ? L("admin.required.yes") : null,
+					check: f.preset !== "none" ? L(`preset.${f.preset}` as MessageKey) : "",
+					edit: { type: "button", label: L("admin.fields.edit"), action_id: "edit_field", value: { form: form.id, field: f.key } },
+					more: {
+						type: "menu",
+						label: L("admin.more"),
+						action_id: "field_menu",
+						items: [
+							...(i > 0 ? [{ label: L("admin.fields.up"), value: `up:${form.id}:${f.key}` }] : []),
+							...(i < n - 1 ? [{ label: L("admin.fields.down"), value: `down:${form.id}:${f.key}` }] : []),
+							{ label: L("admin.fields.delete"), value: `delete:${form.id}:${f.key}` },
+						],
+					},
+				})),
 			},
-		]);
+			{ type: "context", text: L("admin.fields.count", { n }) },
+		];
 		const textInput = (action_id: string, label: string, initial_value: string, multiline = false) => ({
 			type: "text_input",
 			action_id,
@@ -176,12 +201,11 @@ export async function formsPage(ctx: PluginContext, input: Interaction, lang: La
 						{
 							label: L("admin.tab.fields"),
 							blocks: [
-								...(n ? fieldBlocks : [{ type: "empty", title: L("admin.fields.empty") }]),
-								{ type: "divider" },
 								{
 									type: "actions",
 									elements: [{ type: "button", label: L("admin.fields.add"), action_id: "add_field", value: { form: form.id }, style: "primary" }],
 								},
+								...(n ? fieldBlocks : [{ type: "empty", title: L("admin.fields.empty") }]),
 							],
 						},
 						{
@@ -281,6 +305,40 @@ export async function formsPage(ctx: PluginContext, input: Interaction, lang: La
 	};
 
 	// ---- 操作 ----
+	// 「その他」メニューの値（"操作:フォーム[:項目]"）を、ボタンと同じ形の操作にする
+	if (input.type === "block_action" && (input.action_id === "form_menu" || input.action_id === "field_menu")) {
+		const [op, formId, fieldKey] = String(input.value ?? "").split(":");
+		const form = get(formId);
+		if (!form) return list(fail(L("admin.forms.notFound")));
+		if (input.action_id === "form_menu") {
+			if (op === "delete") {
+				return confirmDelete(
+					L("admin.forms.deleteTitle", { name: form.name }),
+					L("admin.forms.deleteText"),
+					{ form: form.id },
+					"delete_form",
+					"back_list",
+				);
+			}
+			input = { type: "block_action", action_id: "duplicate_form", value: { form: form.id } };
+		} else {
+			const field = form.fields.find((f) => f.key === fieldKey);
+			if (!field) return view(form, TAB.fields, fail(L("admin.fields.notFound")));
+			if (op === "delete") {
+				return confirmDelete(
+					L("admin.fields.deleteTitle", { label: field.label }),
+					L("admin.fields.deleteText"),
+					{ form: form.id, field: field.key },
+					"delete_field",
+					"back_form",
+					{ form: form.id, tab: TAB.fields },
+				);
+			}
+			input = { type: "block_action", action_id: op === "up" ? "move_up" : "move_down", value: { form: form.id, field: field.key } };
+		}
+		Object.assign(ref, input.value);
+	}
+
 	if (input.type === "block_action") {
 		const form = get(ref.form);
 		switch (input.action_id) {
@@ -308,7 +366,7 @@ export async function formsPage(ctx: PluginContext, input: Interaction, lang: La
 					enabled: false,
 				};
 				forms.push(copy);
-				await save();
+				await save(copy);
 				return list(ok(L("admin.forms.duplicated", { name: form.name })));
 			}
 			case "delete_form":
@@ -330,14 +388,14 @@ export async function formsPage(ctx: PluginContext, input: Interaction, lang: La
 				const to = index + (input.action_id === "move_up" ? -1 : 1);
 				if (index >= 0 && to >= 0 && to < form.fields.length) {
 					[form.fields[index], form.fields[to]] = [form.fields[to]!, form.fields[index]!];
-					await save();
+					await save(form);
 				}
 				return view(get(form.id)!, TAB.fields);
 			}
 			case "delete_field": {
 				if (index < 0) return view(form, TAB.fields);
 				const [removed] = form.fields.splice(index, 1);
-				await save();
+				await save(form);
 				return view(get(form.id)!, TAB.fields, ok(L("admin.fields.deleted", { label: removed!.label })));
 			}
 		}
@@ -367,23 +425,23 @@ export async function formsPage(ctx: PluginContext, input: Interaction, lang: La
 					notifyTo,
 					enabled: values.enabled !== false,
 				});
-				await save();
+				await save(form);
 				return view(get(form.id)!, TAB.basic, ok(L("admin.saved")));
 			}
 			case "save_texts": {
 				for (const k of TEXT_KEYS) if (typeof values[k] === "string") (form.texts as Texts)[k] = values[k] as string;
-				await save();
+				await save(form);
 				return view(get(form.id)!, TAB.texts, ok(L("admin.saved")));
 			}
 			case "save_admin_mail":
 				form.adminMail = { subject: str("subject"), body: str("body"), replyTo: str("replyTo") };
-				await save();
+				await save(form);
 				return view(get(form.id)!, TAB.adminMail, ok(L("admin.saved")));
 			case "save_reply": {
 				const enabled = values.enabled === true;
 				if (enabled && !str("to")) return view(form, TAB.reply, fail(L("admin.reply.needEmail")));
 				form.autoReply = { enabled, to: str("to"), subject: str("subject"), body: str("body") };
-				await save();
+				await save(form);
 				return view(get(form.id)!, TAB.reply, ok(L("admin.saved")));
 			}
 			case "save_field": {
@@ -405,7 +463,7 @@ export async function formsPage(ctx: PluginContext, input: Interaction, lang: La
 					if (form.fields.length >= MAX_FIELDS) return view(form, TAB.fields, fail(L("admin.fields.max", { n: MAX_FIELDS })));
 					form.fields.push(draft);
 				}
-				await save();
+				await save(form);
 				return view(get(form.id)!, TAB.fields, ok(L("admin.fields.saved", { label: draft.label })));
 			}
 		}

@@ -294,7 +294,7 @@ const plugin: SandboxedPlugin = {
 							columns: [
 								{ key: "time", label: L("admin.log.time") },
 								{ key: "form", label: L("admin.log.form") },
-								{ key: "status", label: L("admin.log.status") },
+								{ key: "status", label: L("admin.log.status"), format: "badge" },
 								{ key: "reason", label: L("admin.log.reason") },
 								{ key: "chars", label: L("admin.log.chars"), format: "number" },
 							],

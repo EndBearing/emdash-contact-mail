@@ -72,6 +72,8 @@ export interface FormDef {
 	texts: Texts;
 	adminMail: Mail & { replyTo: string };
 	autoReply: Mail & { enabled: boolean; to: string };
+	/** 最後に保存した日時（ISO 形式）。一覧の「更新」に出す */
+	updatedAt: string;
 }
 
 export const MAX_FORMS = 20;
@@ -116,6 +118,7 @@ export function newForm(lang: Lang, id: string, path: string): FormDef {
 		texts: defaultTexts(lang),
 		adminMail: { subject: t(lang, "default.adminSubject"), body: t(lang, "default.adminBody"), replyTo: "email" },
 		autoReply: { enabled: false, to: "email", subject: t(lang, "default.replySubject"), body: t(lang, "default.replyBody") },
+		updatedAt: new Date().toISOString(),
 	};
 }
 
@@ -185,6 +188,7 @@ export function normalizeForm(raw: unknown, fallbackId: string): FormDef {
 			subject: oneLine(s(ar.subject, 300)) || base.autoReply.subject,
 			body: s(ar.body, 10000) || base.autoReply.body,
 		},
+		updatedAt: /^\d{4}-\d{2}-\d{2}T/.test(s(r.updatedAt, 40)) ? s(r.updatedAt, 40) : base.updatedAt,
 	};
 }
 
