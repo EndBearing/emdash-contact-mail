@@ -7,8 +7,20 @@
 
 	"license": "MIT",
 	"author": { "name": "Endbear" },
-	"security": { "url": "https://github.com/EndBearing/aws-emdash/issues" },
-	"description": "Send contact form messages by email without storing them. Keeps only a delivery log.",
+	"security": { "email": "endbear.dev@gmail.com" },
+	"repo": "https://github.com/EndBearing/emdash-contact-mail",
+
+	// 登録所（マーケット）に出る内容。description は 140 文字以内
+	"name": "Contact Mail",
+	"description": "Contact forms that email you and store nothing. Several forms, custom fields, auto-replies, Turnstile. English and Japanese.",
+	"keywords": ["contact form", "email", "privacy", "turnstile", "i18n"],
+	"sections": {
+		"description": { "file": "docs/description.md" },
+		"installation": { "file": "docs/installation.md" },
+		"faq": { "file": "docs/faq.md" },
+		"changelog": { "file": "docs/changelog.md" },
+		"security": { "file": "docs/security.md" }
+	},
 
 	// Trust contract — what runtime APIs the plugin asks for.
 	// email:send       届いたお問い合わせを、サイトのメール設定で送る

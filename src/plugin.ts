@@ -13,6 +13,7 @@ import { findFormByPath, loadForms } from "./store";
  * メールが送れなかったときは何も残さず、送り主にエラーを返す。
  *
  * 公開ルート
+ *   GET  paths                 受け付け中のフォームの URL の一覧
  *   GET  config?path=/contact  その URL のフォームの定義（項目・文言・決まった文言・Turnstile のサイトキー）
  *   POST send                  { form, values: { 差し込み用の名前: 値 }, token, _hp }
  *
@@ -166,6 +167,18 @@ const plugin: SandboxedPlugin = {
 			},
 		},
 
+		/** 受け付け中のフォームの URL の一覧。サイト側の部品が、どの URL でフォームを出すか判断するのに使う */
+		paths: {
+			public: true,
+			methods: ["GET"],
+			request: { body: "none" },
+			cacheControl: "no-store",
+			handler: async (_routeCtx, ctx) => {
+				const forms = await loadForms(ctx);
+				return { paths: forms.filter((f) => f.enabled).map((f) => f.path) };
+			},
+		},
+
 		send: {
 			public: true,
 			methods: ["POST"],
@@ -275,7 +288,6 @@ const plugin: SandboxedPlugin = {
 					!c.siteKey && L("admin.log.missing.siteKey"),
 					!c.secret && L("admin.log.missing.secret"),
 				].filter(Boolean) as string[];
-				const locale = lang === "ja" ? "ja-JP" : "en-US";
 				return {
 					blocks: [
 						...(isWidget ? [] : [{ type: "header", text: L("admin.log.title") }]),
@@ -292,7 +304,8 @@ const plugin: SandboxedPlugin = {
 							type: "table",
 							page_action_id: "log",
 							columns: [
-								{ key: "time", label: L("admin.log.time") },
+								// 時刻は管理画面がブラウザの時刻で「3 分前」のように出す（サイトのタイムゾーンはプラグインに渡らないため）
+								{ key: "time", label: L("admin.log.time"), format: "relative_time" },
 								{ key: "form", label: L("admin.log.form") },
 								{ key: "status", label: L("admin.log.status"), format: "badge" },
 								{ key: "reason", label: L("admin.log.reason") },
@@ -301,7 +314,7 @@ const plugin: SandboxedPlugin = {
 							rows: recent.items.map(({ data }) => {
 								const d = data as Delivery;
 								return {
-									time: new Date(d.createdAt).toLocaleString(locale, { timeZone: "Asia/Tokyo" }),
+									time: d.createdAt,
 									form: d.form ?? "",
 									status: L(`status.${d.status}` as MessageKey),
 									reason: d.reason ? L(`reason.${d.reason}` as MessageKey) : "",

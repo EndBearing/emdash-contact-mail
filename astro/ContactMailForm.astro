@@ -1,0 +1,632 @@
+---
+/**
+ * Contact Mail のフォーム（入力 → 確認 → 完了の 3 画面）を描く部品。
+ * The Contact Mail form component (details → review → sent).
+ *
+ * ふつうは astro.config の contactMail() が自動で使う。自分のページに置くこともできる。
+ * Used automatically by contactMail() in astro.config; you can also place it in your own page:
+ *   import ContactMailForm from "emdash-contact-mail/astro/ContactMailForm.astro";
+ *   import { loadContactForm, contactMailApi } from "emdash-contact-mail/astro/runtime";
+ * 見た目は --cm-* の CSS 変数で、サイトに合わせて変えられる。
+ * Restyle it with the --cm-* CSS custom properties.
+ */
+import type { ContactFormConfig, PublicField } from "./runtime.mjs";
+
+interface Props {
+	config: ContactFormConfig;
+	/** プラグインの API の場所。例："/_emdash/api/plugins/contact-mail" */
+	api: string;
+	/** 完了画面の「トップへ戻る」のリンク先 */
+	homeHref?: string;
+}
+
+const { config, api, homeHref = "/" } = Astro.props;
+const t = config.texts;
+const m = config.messages;
+const fields = config.fields;
+const open = config.open && Boolean(config.siteKey);
+const steps = [m["public.steps.input"], m["public.steps.confirm"], m["public.steps.done"]];
+
+const inputType: Record<string, string> = { text: "text", email: "email", tel: "tel", url: "url", number: "number", date: "date" };
+const autocomplete: Record<string, string> = { email: "email", tel: "tel", url: "url" };
+const describedBy = (f: PublicField) =>
+	[f.help && f.type !== "consent" ? `c-${f.key}-help` : "", `c-${f.key}-err`].filter(Boolean).join(" ");
+const textMax = (f: PublicField) => (["text", "textarea", "email", "tel", "url"].includes(f.type) && f.max ? f.max : undefined);
+---
+
+<div class="cm" data-contact data-api={api} data-form={config.id} data-site-key={config.siteKey ?? ""}>
+	<div class="cm-head">
+		<h1>{t.title}</h1>
+		{t.lead && <p class="cm-lead">{t.lead}</p>}
+	</div>
+
+	{
+		!open ? (
+			<p class="notice">{t.closed}</p>
+		) : (
+			<>
+				<ol class="steps" aria-label={m["public.steps.label"]}>
+					{steps.map((label, i) => (
+						<li data-step-label={i + 1} aria-current={i === 0 ? "step" : undefined}>
+							<span class="steps__num">{i + 1}</span>
+							{label}
+						</li>
+					))}
+				</ol>
+
+				<form class="contact" data-step="1" novalidate>
+					{fields.map((f) => (
+						<div class="field" data-field={f.key} data-type={f.type}>
+							{f.type === "radio" || f.type === "checkbox" ? (
+								<fieldset class="choices" aria-describedby={describedBy(f)}>
+									<legend>
+										{f.label}
+										{f.required && <span class="req">{m["public.required"]}</span>}
+									</legend>
+									{f.options.map((o) => (
+										<label class="choice">
+											<input type={f.type as "radio" | "checkbox"} name={f.key} value={o} />
+											{o}
+										</label>
+									))}
+								</fieldset>
+							) : f.type === "consent" ? (
+								<>
+									<span class="field__label">
+										{f.label}
+										{f.required && <span class="req">{m["public.required"]}</span>}
+									</span>
+									<label class="choice">
+										<input type="checkbox" name={f.key} value="yes" aria-describedby={`c-${f.key}-err`} />
+										{f.help || m["public.consentDefault"]}
+									</label>
+								</>
+							) : (
+								<>
+									<label for={`c-${f.key}`}>
+										{f.label}
+										{f.required && <span class="req">{m["public.required"]}</span>}
+									</label>
+									{f.type === "textarea" ? (
+										<textarea
+											id={`c-${f.key}`}
+											name={f.key}
+											rows="8"
+											placeholder={f.placeholder || undefined}
+											maxlength={textMax(f)}
+											aria-describedby={describedBy(f)}
+										/>
+									) : f.type === "select" ? (
+										<select id={`c-${f.key}`} name={f.key} aria-describedby={describedBy(f)}>
+											<option value="">{m["public.choose"]}</option>
+											{f.options.map((o) => (
+												<option value={o}>{o}</option>
+											))}
+										</select>
+									) : (
+										<input
+											id={`c-${f.key}`}
+											name={f.key}
+											type={(inputType[f.type] ?? "text") as "text"}
+											autocomplete={autocomplete[f.type]}
+											placeholder={f.placeholder || undefined}
+											maxlength={textMax(f)}
+											min={f.type === "number" && f.min ? f.min : undefined}
+											max={f.type === "number" && f.max ? f.max : undefined}
+											aria-describedby={describedBy(f)}
+										/>
+									)}
+								</>
+							)}
+							{f.help && f.type !== "consent" && (
+								<p class="field__help" id={`c-${f.key}-help`}>
+									{f.help}
+								</p>
+							)}
+							<p class="field__error" id={`c-${f.key}-err`} />
+						</div>
+					))}
+					<div class="hp" aria-hidden="true">
+						<label>
+							{m["public.honeypot"]}
+							<input name="_hp" tabindex="-1" autocomplete="off" />
+						</label>
+					</div>
+					<div class="cm-actions">
+						<button class="cm-btn" type="submit">{t.toConfirm}</button>
+					</div>
+				</form>
+
+				<div class="contact" data-step="2" hidden>
+					<p class="confirm-lead">{t.confirmLead}</p>
+					<dl class="review">
+						{fields.map((f) => (
+							<div>
+								<dt>{f.label}</dt>
+								<dd data-review={f.key} class={f.type === "textarea" ? "review__long" : undefined} />
+							</div>
+						))}
+					</dl>
+					<div class="check" data-check />
+					<p class="status" role="status" data-status />
+					<div class="cm-actions">
+						<button class="cm-btn cm-btn--secondary" type="button" data-back>
+							{t.back}
+						</button>
+						<button class="cm-btn" type="button" data-send>
+							{t.send}
+						</button>
+					</div>
+				</div>
+
+				<div class="contact done" data-step="3" hidden tabindex="-1">
+					<h2>{t.doneTitle}</h2>
+					<p class="done__body">{t.doneBody}</p>
+					<a class="cm-link" href={homeHref}>
+						{m["public.backHome"]}
+					</a>
+				</div>
+
+				<script type="application/json" data-fields set:html={JSON.stringify({ fields, messages: m }).replace(/</g, "\\u003c")} />
+			</>
+		)
+	}
+</div>
+
+<script>
+	type Field = {
+		key: string;
+		label: string;
+		type: string;
+		required: boolean;
+		options: string[];
+		min: number;
+		max: number;
+		pattern: string | null;
+		patternMessage: string;
+	};
+	type Value = string | string[];
+	type SendResult = { ok: boolean; error?: string; fields?: Record<string, string> };
+
+	declare global {
+		interface Window {
+			turnstile?: {
+				render: (el: HTMLElement, opts: { sitekey: string; theme?: string }) => string;
+				reset: (id?: string) => void;
+				getResponse: (id?: string) => string | undefined;
+			};
+		}
+	}
+
+	function setup(root: HTMLElement, fields: Field[], messages: Record<string, string>) {
+		/** 翻訳ファイルの文言（プラグインから受け取ったもの）。{n} などを置き換える */
+		const M = (key: string, params: Record<string, string | number> = {}) =>
+			(messages[key] ?? key).replace(/\{(\w+)\}/g, (all, name: string) => (name in params ? String(params[name]) : all));
+		const api = root.dataset.api!;
+		const siteKey = root.dataset.siteKey!;
+		const form = root.querySelector<HTMLFormElement>('[data-step="1"]')!;
+		const review = root.querySelector<HTMLElement>('[data-step="2"]')!;
+		const done = root.querySelector<HTMLElement>('[data-step="3"]')!;
+		const status = root.querySelector<HTMLElement>("[data-status]")!;
+		const sendButton = root.querySelector<HTMLButtonElement>("[data-send]")!;
+		const check = root.querySelector<HTMLElement>("[data-check]")!;
+		let widgetId: string | undefined;
+
+		loadTurnstile().catch(() => {});
+
+		const show = (step: 1 | 2 | 3) => {
+			[form, review, done].forEach((el, i) => (el.hidden = i + 1 !== step));
+			root.querySelectorAll<HTMLElement>("[data-step-label]").forEach((li) => {
+				if (Number(li.dataset.stepLabel) === step) li.setAttribute("aria-current", "step");
+				else li.removeAttribute("aria-current");
+			});
+			window.scrollTo({ top: 0 });
+		};
+		const say = (text: string, tone: "error" | "" = "") => {
+			status.textContent = text;
+			status.dataset.tone = tone;
+		};
+		const byName = (key: string) => `[name="${CSS.escape(key)}"]`;
+
+		const value = (f: Field): Value => {
+			if (f.type === "checkbox") {
+				return [...form.querySelectorAll<HTMLInputElement>(`input${byName(f.key)}:checked`)].map((i) => i.value);
+			}
+			if (f.type === "radio") return form.querySelector<HTMLInputElement>(`input${byName(f.key)}:checked`)?.value ?? "";
+			if (f.type === "consent") return form.querySelector<HTMLInputElement>(`input${byName(f.key)}`)?.checked ? "yes" : "";
+			const el = form.querySelector<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>(byName(f.key));
+			const v = (el?.value ?? "").replace(/\r\n?/g, "\n");
+			return f.type === "textarea" ? v.trim() : v.replace(/\s+/g, " ").trim();
+		};
+
+		// サーバーと同じ考え方の、手元でのチェック（最終的な判定はサーバー側）
+		const validate = (f: Field, v: Value): string | null => {
+			const empty = Array.isArray(v) ? v.length === 0 : v === "";
+			if (empty) return f.required ? requiredMessage(f) : null;
+			if (Array.isArray(v) || ["select", "radio", "consent", "date"].includes(f.type)) return null;
+			if (f.type === "number") {
+				const num = Number(v);
+				if (!/^-?\d+(\.\d+)?$/.test(v)) return M("error.number");
+				if (f.min && num < f.min) return M("error.numberMin", { n: f.min });
+				if (f.max && num > f.max) return M("error.numberMax", { n: f.max });
+				return null;
+			}
+			const len = [...v].length;
+			if (f.min && len < f.min) return M("error.minLength", { n: f.min });
+			if (f.max && len > f.max) return M("error.maxLength", { n: f.max.toLocaleString(document.documentElement.lang) });
+			if (f.pattern && !new RegExp(f.pattern, "u").test(v)) return f.patternMessage;
+			return null;
+		};
+
+		const requiredMessage = (f: Field) => {
+			if (f.type === "consent") return M("error.consent");
+			if (["select", "radio", "checkbox", "date"].includes(f.type)) return M("error.requiredChoice", { label: f.label });
+			return M("error.required", { label: f.label });
+		};
+
+		const display = (f: Field, v: Value) => {
+			if (Array.isArray(v)) return v.length ? v.join(M("value.join")) : M("value.unselected");
+			if (f.type === "consent") return v === "yes" ? M("value.agreed") : M("value.notAgreed");
+			return v || M("value.empty");
+		};
+
+		const clearErrors = () => {
+			form.querySelectorAll("[aria-invalid]").forEach((el) => el.removeAttribute("aria-invalid"));
+			form.querySelectorAll(".field__error").forEach((el) => (el.textContent = ""));
+		};
+		const showErrors = (errors: Record<string, string>) => {
+			for (const [key, message] of Object.entries(errors)) {
+				const box = form.querySelector<HTMLElement>(`[data-field="${CSS.escape(key)}"]`);
+				const error = box?.querySelector<HTMLElement>(".field__error");
+				if (!box || !error) continue;
+				error.textContent = message;
+				box.querySelectorAll("input, textarea, select, fieldset").forEach((el) => el.setAttribute("aria-invalid", "true"));
+			}
+			form.querySelector<HTMLElement>('input[aria-invalid="true"], textarea[aria-invalid="true"], select[aria-invalid="true"]')?.focus();
+		};
+
+		// 1 → 2
+		form.addEventListener("submit", async (event) => {
+			event.preventDefault();
+			clearErrors();
+			const errors: Record<string, string> = {};
+			for (const f of fields) {
+				const message = validate(f, value(f));
+				if (message) errors[f.key] = message;
+			}
+			if (Object.keys(errors).length) {
+				showErrors(errors);
+				return;
+			}
+			for (const f of fields) {
+				const dd = root.querySelector<HTMLElement>(`[data-review="${CSS.escape(f.key)}"]`);
+				if (dd) dd.textContent = display(f, value(f));
+			}
+			say("");
+			show(2);
+			await loadTurnstile().catch(() => {});
+			if (widgetId === undefined && window.turnstile) {
+				widgetId = window.turnstile.render(check, { sitekey: siteKey, theme: "dark" });
+			} else {
+				window.turnstile?.reset(widgetId);
+			}
+		});
+
+		// 2 → 1
+		root.querySelector("[data-back]")!.addEventListener("click", () => show(1));
+
+		// 2 → 3
+		sendButton.addEventListener("click", async () => {
+			const token = window.turnstile?.getResponse(widgetId) ?? "";
+			if (!token) {
+				say(M("public.needCheck"), "error");
+				return;
+			}
+			sendButton.disabled = true;
+			say(M("public.sending"));
+			try {
+				const res = await fetch(`${api}/send`, {
+					method: "POST",
+					headers: { "Content-Type": "application/json" },
+					body: JSON.stringify({
+						form: root.dataset.form,
+						values: Object.fromEntries(fields.map((f) => [f.key, value(f)])),
+						_hp: form.querySelector<HTMLInputElement>('[name="_hp"]')?.value ?? "",
+						token,
+					}),
+				});
+				const result = (await res.json()).data as SendResult | undefined;
+				if (result?.ok) {
+					form.reset();
+					show(3);
+					done.focus();
+					return;
+				}
+				if (result?.fields && Object.keys(result.fields).length) {
+					show(1);
+					clearErrors();
+					showErrors(result.fields);
+					return;
+				}
+				say(result?.error ?? M("public.unknown"), "error");
+			} catch {
+				say(M("public.network"), "error");
+			} finally {
+				sendButton.disabled = false;
+				window.turnstile?.reset(widgetId);
+			}
+		});
+	}
+
+	let turnstileLoading: Promise<void> | undefined;
+	function loadTurnstile(): Promise<void> {
+		if (window.turnstile) return Promise.resolve();
+		turnstileLoading ??= new Promise((resolve, reject) => {
+			const s = document.createElement("script");
+			s.src = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
+			s.async = true;
+			s.onload = () => resolve();
+			s.onerror = () => {
+				turnstileLoading = undefined;
+				reject(new Error("turnstile"));
+			};
+			document.head.append(s);
+		});
+		return turnstileLoading;
+	}
+
+	const root = document.querySelector<HTMLElement>("[data-contact]");
+	const fieldsJson = root?.querySelector("[data-fields]")?.textContent;
+	if (root && fieldsJson) {
+		const data = JSON.parse(fieldsJson) as { fields: Field[]; messages: Record<string, string> };
+		setup(root, data.fields, data.messages);
+	}
+</script>
+
+<style>
+	/*
+	 * サイトに合わせて変える CSS 変数 / Custom properties to match your site:
+	 *   --cm-ink, --cm-muted, --cm-line, --cm-surface, --cm-accent, --cm-accent-ink,
+	 *   --cm-danger, --cm-radius, --cm-font
+	 */
+	.cm {
+		--_ink: var(--cm-ink, currentColor);
+		--_muted: var(--cm-muted, color-mix(in srgb, currentColor 65%, transparent));
+		--_line: var(--cm-line, color-mix(in srgb, currentColor 20%, transparent));
+		--_surface: var(--cm-surface, transparent);
+		--_accent: var(--cm-accent, #2563eb);
+		--_accent-ink: var(--cm-accent-ink, #fff);
+		--_danger: var(--cm-danger, #dc2626);
+		--_radius: var(--cm-radius, 8px);
+		max-width: 40rem;
+		margin-inline: auto;
+		color: var(--_ink);
+		font-family: var(--cm-font, inherit);
+	}
+	.cm [hidden] {
+		display: none !important;
+	}
+	.cm-head h1 {
+		margin: 0 0 8px;
+		font-size: clamp(1.75rem, 4vw, 2.25rem);
+		line-height: 1.2;
+	}
+	.cm-lead,
+	.confirm-lead,
+	.done__body,
+	.notice {
+		white-space: pre-line;
+	}
+	.cm-lead {
+		margin: 0 0 32px;
+		color: var(--_muted);
+	}
+	.steps {
+		display: flex;
+		gap: 8px;
+		list-style: none;
+		margin: 0 0 32px;
+		padding: 0;
+		font-size: 0.875rem;
+		color: var(--_muted);
+	}
+	.steps li {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		flex: 1;
+		padding-bottom: 10px;
+		border-bottom: 2px solid var(--_line);
+	}
+	.steps li[aria-current="step"] {
+		color: var(--_ink);
+		border-bottom-color: var(--_accent);
+	}
+	.steps__num {
+		display: grid;
+		place-items: center;
+		width: 22px;
+		height: 22px;
+		border-radius: 50%;
+		border: 1px solid currentColor;
+		font-size: 0.75rem;
+	}
+	.notice {
+		padding: 16px 20px;
+		border: 1px dashed var(--_line);
+		border-radius: var(--_radius);
+		color: var(--_muted);
+	}
+	.contact {
+		display: grid;
+		gap: 24px;
+	}
+	.field {
+		display: grid;
+		gap: 6px;
+	}
+	.field label:not(.choice),
+	.field__label,
+	.choices legend,
+	.review dt {
+		font-size: 0.875rem;
+		font-weight: 600;
+	}
+	.req {
+		margin-left: 8px;
+		padding: 1px 6px;
+		border-radius: 4px;
+		background: color-mix(in srgb, var(--_accent) 18%, transparent);
+		font-size: 0.75rem;
+		font-weight: 400;
+	}
+	.field input:not([type="checkbox"], [type="radio"]),
+	.field textarea,
+	.field select {
+		box-sizing: border-box;
+		width: 100%;
+		min-height: 44px;
+		padding: 10px 12px;
+		border: 1px solid var(--_line);
+		border-radius: var(--_radius);
+		background: var(--_surface);
+		color: inherit;
+		font: inherit;
+	}
+	.field textarea {
+		min-height: 180px;
+		resize: vertical;
+		line-height: 1.7;
+	}
+	.field input:focus-visible,
+	.field textarea:focus-visible,
+	.field select:focus-visible {
+		outline: 2px solid var(--_accent);
+		outline-offset: 1px;
+	}
+	.field [aria-invalid="true"]:not(fieldset) {
+		border-color: var(--_danger);
+	}
+	.choices {
+		display: grid;
+		gap: 8px;
+		margin: 0;
+		padding: 0;
+		border: 0;
+	}
+	.choices legend {
+		margin-bottom: 6px;
+		padding: 0;
+	}
+	.choice {
+		display: flex;
+		align-items: center;
+		gap: 10px;
+		min-height: 32px;
+		cursor: pointer;
+	}
+	.choice input {
+		width: 18px;
+		height: 18px;
+		accent-color: var(--_accent);
+	}
+	.field__help {
+		margin: 0;
+		font-size: 0.875rem;
+		color: var(--_muted);
+		white-space: pre-line;
+	}
+	.field__error,
+	.status[data-tone="error"] {
+		margin: 0;
+		font-size: 0.875rem;
+		color: var(--_danger);
+	}
+	.field__error:empty {
+		display: none;
+	}
+	.review {
+		margin: 0;
+		border-top: 1px solid var(--_line);
+	}
+	.review > div {
+		display: grid;
+		grid-template-columns: minmax(0, 10rem) minmax(0, 1fr);
+		gap: 8px 24px;
+		padding-block: 14px;
+		border-bottom: 1px solid var(--_line);
+	}
+	.review dt {
+		color: var(--_muted);
+	}
+	.review dd {
+		margin: 0;
+		overflow-wrap: anywhere;
+	}
+	.review__long {
+		white-space: pre-wrap;
+		line-height: 1.8;
+	}
+	@media (max-width: 639px) {
+		.review > div {
+			grid-template-columns: minmax(0, 1fr);
+		}
+	}
+	.status {
+		min-height: 1lh;
+		margin: 0;
+		font-size: 0.875rem;
+		color: var(--_muted);
+	}
+	.done {
+		padding: 28px;
+		border: 1px solid var(--_line);
+		border-radius: var(--_radius);
+	}
+	.done h2 {
+		margin: 0 0 8px;
+		font-size: 1.375rem;
+	}
+	.done:focus {
+		outline: none;
+	}
+	.hp {
+		position: absolute;
+		left: -9999px;
+		width: 1px;
+		height: 1px;
+		overflow: hidden;
+	}
+	.cm-actions {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 12px;
+	}
+	.cm-btn {
+		min-height: 44px;
+		padding: 10px 20px;
+		border: 1px solid var(--_accent);
+		border-radius: var(--_radius);
+		background: var(--_accent);
+		color: var(--_accent-ink);
+		font: inherit;
+		font-weight: 600;
+		cursor: pointer;
+	}
+	.cm-btn--secondary {
+		background: transparent;
+		color: var(--_ink);
+		border-color: var(--_line);
+	}
+	.cm-btn:focus-visible {
+		outline: 2px solid var(--_accent);
+		outline-offset: 2px;
+	}
+	.cm-btn:disabled {
+		opacity: 0.55;
+		cursor: not-allowed;
+	}
+	.cm-link {
+		color: var(--_accent);
+	}
+</style>

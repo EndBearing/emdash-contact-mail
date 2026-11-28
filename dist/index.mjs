@@ -7,10 +7,11 @@
 /** @type {import("emdash").PluginDescriptor} */
 const descriptor = Object.freeze({
 	"id": "contact-mail",
-	"description": "Send contact form messages by email without storing them. Keeps only a delivery log.",
+	"displayName": "Contact Mail",
+	"description": "Contact forms that email you and store nothing. Several forms, custom fields, auto-replies, Turnstile. English and Japanese.",
 	"version": "0.1.0",
 	"format": "standard",
-	"entrypoint": "contact-mail/sandbox",
+	"entrypoint": "emdash-contact-mail/sandbox",
 	"capabilities": [
 		"network:request",
 		"email:send"
@@ -35,6 +36,17 @@ const descriptor = Object.freeze({
 	"routes": [
 		{
 			"name": "config",
+			"methods": [
+				"GET"
+			],
+			"request": {
+				"body": "none"
+			},
+			"public": true,
+			"cacheControl": "no-store"
+		},
+		{
+			"name": "paths",
 			"methods": [
 				"GET"
 			],

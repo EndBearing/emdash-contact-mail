@@ -24,13 +24,31 @@ const config = (h: PluginTestHost, path: string) =>
 const admin = (h: PluginTestHost, input: Record<string, unknown>) => h.invokeRoute("admin", { page: "/forms", ...input }) as Promise<AdminResponse>;
 
 describe("config", () => {
-	it("creates the default Japanese form at /contact", async () => {
+	it("creates the first form at /contact in the site's language (English by default)", async () => {
 		host = await createPluginTestHost();
 		const c = await config(host, "/contact");
 		expect(c.found).toBe(true);
-		expect(c.lang).toBe("ja");
+		expect(c.lang).toBe("en");
 		expect(c.fields?.map((f) => f.key)).toEqual(["name", "email", "message"]);
-		expect(c.texts?.title).toBe("お問い合わせ");
+		expect(c.texts?.title).toBe("Contact");
+	});
+
+	it("creates a Japanese first form on a Japanese site", async () => {
+		const { createPluginRuntimeTestHost } = await import("@emdash-cms/plugin-test");
+		const rt = await createPluginRuntimeTestHost({ site: { locale: "ja" } });
+		try {
+			const c = (await rt.transport.invokeRoute("config", undefined, { method: "GET", url: "https://x.test/?path=/contact" })) as Config;
+			expect(c.lang).toBe("ja");
+			expect(c.texts?.title).toBe("お問い合わせ");
+		} finally {
+			await rt.dispose();
+		}
+	});
+
+	it("lists the URLs of forms that accept messages", async () => {
+		host = await createPluginTestHost();
+		await config(host, "/contact");
+		expect(await host.invokeRoute("paths", undefined, { method: "GET", url: "https://x.test/" })).toEqual({ paths: ["/contact"] });
 	});
 
 	it("returns found: false for an unknown URL", async () => {
@@ -103,8 +121,8 @@ describe("send", () => {
 			fields: Record<string, string>;
 		};
 		expect(res.ok).toBe(false);
-		expect(res.fields.name).toBe("お名前を入力してください。");
-		expect(res.fields.email).toBe("メールアドレスの形式で入力してください。");
+		expect(res.fields.name).toBe("Enter Name.");
+		expect(res.fields.email).toBe("Enter a valid email address.");
 		expect(await host.storage("deliveries").list()).toEqual([]);
 	});
 

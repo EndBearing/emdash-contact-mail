@@ -47,6 +47,17 @@
       "cacheControl": "no-store"
     },
     {
+      "name": "paths",
+      "methods": [
+        "GET"
+      ],
+      "request": {
+        "body": "none"
+      },
+      "public": true,
+      "cacheControl": "no-store"
+    },
+    {
       "name": "send",
       "methods": [
         "POST"

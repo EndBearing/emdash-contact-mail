@@ -1,0 +1,28 @@
+---
+/**
+ * フォームのページ。ミドルウェアがフォームの URL をここに切り替える。
+ * The form page. The middleware rewrites form URLs here.
+ */
+import Layout from "virtual:emdash-contact-mail/layout";
+import ContactMailForm from "./ContactMailForm.astro";
+import { loadContactForm } from "./runtime.mjs";
+
+export const prerender = false;
+
+const path = `/${Astro.params.path ?? ""}`;
+const loaded = await loadContactForm(Astro.locals, Astro.url, path);
+if (!loaded) return Astro.rewrite("/404");
+const { config, api } = loaded;
+---
+
+<Layout title={config.texts.title} description={config.texts.lead || config.texts.title} lang={config.lang}>
+	<div class="cm-page">
+		<ContactMailForm config={config} api={api} />
+	</div>
+</Layout>
+
+<style>
+	.cm-page {
+		padding: clamp(32px, 6vw, 80px) 20px;
+	}
+</style>

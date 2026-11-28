@@ -4,6 +4,7 @@
  */
 import type { PluginContext } from "emdash/plugin";
 import { MAX_FORMS, newForm, normalizeForm, normalizePath, type FormDef } from "./form";
+import { toLang } from "./i18n";
 
 const KEY = "forms";
 const LEGACY_KEY = "form";
@@ -24,9 +25,9 @@ export async function loadForms(ctx: PluginContext): Promise<FormDef[]> {
 		const seen = new Set<string>();
 		return forms.filter((f) => !seen.has(f.id) && seen.add(f.id));
 	}
-	// 初めて：以前の 1 フォームの定義があれば、それを /contact のフォームにする
+	// 初めて：以前の 1 フォームの定義（0.1.0 より前の開発版）があれば移す。なければ、サイトの言語で /contact のフォームを作る
 	const legacy = await ctx.kv.get<Record<string, unknown>>(LEGACY_KEY);
-	const first = legacy ? migrateLegacy(legacy) : newForm("ja", newId(), "/contact");
+	const first = legacy ? migrateLegacy(legacy) : newForm(toLang(ctx.site?.locale), newId(), "/contact");
 	await ctx.kv.set(KEY, [first]);
 	if (legacy) await ctx.kv.delete(LEGACY_KEY);
 	return [first];
