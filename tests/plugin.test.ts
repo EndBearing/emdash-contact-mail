@@ -205,6 +205,12 @@ describe("list tables", () => {
 			expect(nameCell.action_id).toBe("edit_form");
 			const opened = await rt.admin.act("/forms", nameCell.action_id, { value: nameCell.value, locale: "ja" });
 			expect(JSON.stringify(opened.blocks)).toContain("フォームを編集");
+			// パンくず：一番上に「← フォーム一覧」
+			expect(opened.blocks[0]).toMatchObject({ type: "actions", elements: [{ label: "← フォーム一覧", action_id: "back_list" }] });
+			const field = await rt.admin.act("/forms", "edit_field", { value: { form: id, field: "email" }, locale: "ja" });
+			expect((field.blocks[0] as { elements: Array<{ action_id: string }> }).elements.map((e) => e.action_id)).toEqual(["back_list", "back_form"]);
+			const back = await rt.admin.act("/forms", "back_form", { value: { form: id, tab: 1 }, locale: "ja" });
+			expect((back.blocks.find((b) => b.type === "tab") as { default_tab: number }).default_tab).toBe(1);
 
 			// 削除はまず確認画面
 			const confirm = await rt.admin.act("/forms", "field_menu", { value: `delete:${id}:name`, locale: "ja" });

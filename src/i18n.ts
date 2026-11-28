@@ -124,7 +124,9 @@ const ja = {
 	"admin.off": "なし",
 	"admin.confirm": "はい",
 	"admin.cancel": "やめる",
-	"admin.backToList": "フォームの一覧に戻る",
+	"admin.crumb.list": "フォーム一覧",
+	"admin.crumb.confirm": "削除の確認",
+	"admin.crumb.hint": "ブラウザの「戻る」では前の画面に戻れないため、上のボタンで戻ってください。",
 	"admin.saved": "保存しました。",
 
 	"admin.col.name": "名前",
@@ -383,7 +385,9 @@ const en: Dict = {
 	"admin.off": "Off",
 	"admin.confirm": "Yes",
 	"admin.cancel": "Cancel",
-	"admin.backToList": "Back to forms",
+	"admin.crumb.list": "Forms",
+	"admin.crumb.confirm": "Confirm delete",
+	"admin.crumb.hint": "The browser’s Back button leaves this page, so use the buttons above to go back.",
 	"admin.saved": "Saved.",
 
 	"admin.col.name": "Name",

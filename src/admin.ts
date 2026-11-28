@@ -98,9 +98,43 @@ export async function formsPage(ctx: PluginContext, input: Interaction, lang: La
 		],
 	});
 
+	/**
+	 * パンくず。Block Kit の画面は URL が変わらず、ブラウザの「戻る」では前の画面に戻れないため、
+	 * サブ画面の一番上に、上の階層へ戻るボタンと、今いる場所を出す。
+	 * trail の最後が今の画面。それより前は、押すとその画面に戻るボタンになる。
+	 */
+	type Crumb = { label: string; action_id: string; value?: Ref };
+	const crumbs = (trail: Crumb[], current: string) => [
+		{
+			type: "actions",
+			elements: trail.map((c) => ({
+				type: "button",
+				label: `← ${c.label}`,
+				action_id: c.action_id,
+				...(c.value ? { value: c.value } : {}),
+			})),
+		},
+		{ type: "context", text: `${[...trail.map((c) => c.label), current].join(" › ")}　${L("admin.crumb.hint")}` },
+	];
+	const toList: Crumb = { label: L("admin.crumb.list"), action_id: "back_list" };
+	const toForm = (form: FormDef, tab: number = TAB.basic): Crumb => ({
+		label: form.name,
+		action_id: "back_form",
+		value: { form: form.id, tab },
+	});
+
 	/** 削除の確認（メニューには確認ダイアログを付けられないので、画面で確かめる） */
-	const confirmDelete = (title: string, text: string, value: Ref, actionId: string, backAction: string, backValue?: Ref) => ({
+	const confirmDelete = (
+		trail: Crumb[],
+		title: string,
+		text: string,
+		value: Ref,
+		actionId: string,
+		backAction: string,
+		backValue?: Ref,
+	) => ({
 		blocks: [
+			...crumbs(trail, L("admin.crumb.confirm")),
 			{ type: "header", text: title },
 			{ type: "banner", variant: "alert", description: text },
 			{
@@ -167,9 +201,9 @@ export async function formsPage(ctx: PluginContext, input: Interaction, lang: La
 		return {
 			...(toast ? { toast } : {}),
 			blocks: [
+				...crumbs([toList], form.name),
 				{ type: "header", text: L("admin.form.heading", { name: form.name }) },
 				{ type: "context", text: L("admin.form.liveNote", { path: form.path }) },
-				{ type: "actions", elements: [{ type: "button", label: L("admin.backToList"), action_id: "back_list" }] },
 				{
 					type: "tab",
 					default_tab: tab,
@@ -265,6 +299,7 @@ export async function formsPage(ctx: PluginContext, input: Interaction, lang: La
 		return {
 			...(toast ? { toast } : {}),
 			blocks: [
+				...crumbs([toList, toForm(form, TAB.fields)], f ? f.label : L("admin.field.addTitle")),
 				{ type: "header", text: f ? L("admin.field.editTitle", { label: f.label }) : L("admin.field.addTitle") },
 				{
 					type: "form",
@@ -312,6 +347,7 @@ export async function formsPage(ctx: PluginContext, input: Interaction, lang: La
 		if (input.action_id === "form_menu") {
 			if (op === "delete") {
 				return confirmDelete(
+					[toList],
 					L("admin.forms.deleteTitle", { name: form.name }),
 					L("admin.forms.deleteText"),
 					{ form: form.id },
@@ -325,6 +361,7 @@ export async function formsPage(ctx: PluginContext, input: Interaction, lang: La
 			if (!field) return view(form, TAB.fields, fail(L("admin.fields.notFound")));
 			if (op === "delete") {
 				return confirmDelete(
+					[toList, toForm(form, TAB.fields)],
 					L("admin.fields.deleteTitle", { label: field.label }),
 					L("admin.fields.deleteText"),
 					{ form: form.id, field: field.key },
