@@ -1,1 +1,3 @@
 node_modules/
+# マーケットへの公開で作られる一時ファイル
+dist/*.tar.gz

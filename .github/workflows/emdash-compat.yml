@@ -1,0 +1,93 @@
+# EmDash の最新版で、このプラグインが動くかを毎日確かめる。
+# 失敗したら Issue（ラベル emdash-compat）を作り、直ったら閉じる。
+# Checks the plugin against the latest EmDash every day. Opens an issue on failure, closes it when fixed.
+name: EmDash compatibility
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: "0 0 * * *" # 毎日 9:00（日本時間）
+  workflow_dispatch:
+    inputs:
+      emdash_version:
+        description: 試す EmDash の版（latest か 1.7.0 など）
+        default: latest
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: emdash-compat-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: 試す EmDash の版を決める
+        id: ver
+        env:
+          WANT: ${{ inputs.emdash_version || 'latest' }}
+        run: echo "emdash=$(npm view "emdash@$WANT" version | tail -1)" >> "$GITHUB_OUTPUT"
+
+      - run: npm ci
+
+      - name: EmDash ${{ steps.ver.outputs.emdash }} に差し替える
+        run: npm install --no-save --no-audit --no-fund "emdash@${{ steps.ver.outputs.emdash }}" @emdash-cms/plugin-test@latest
+
+      - run: npm run validate
+      - run: npm run typecheck
+      - run: npx vitest run
+      - run: npm run build
+
+      - name: 実際のサイトで確かめる
+        env:
+          EMDASH_VERSION: ${{ steps.ver.outputs.emdash }}
+        run: bash scripts/smoke-site.sh
+
+      - name: 失敗したら Issue を作る
+        if: failure() && github.event_name != 'pull_request' && github.event_name != 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.ver.outputs.emdash }}
+        run: |
+          title="EmDash ${VERSION} で動作確認に失敗しました"
+          run_url="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
+          gh label create emdash-compat --color d73a4a --description "EmDash の新しい版での動作確認" 2>/dev/null || true
+          number=$(gh issue list --label emdash-compat --state open --json number,title \
+            --jq "map(select(.title == \"$title\")) | .[0].number // empty")
+          if [ -n "$number" ]; then
+            gh issue comment "$number" --body "また失敗しました: $run_url"
+          else
+            gh issue create --label emdash-compat --title "$title" --body "$(cat <<BODY
+          EmDash ${VERSION} で、定期の動作確認が失敗しました。
+
+          - 失敗した実行: ${run_url}
+          - EmDash のリリース: https://www.npmjs.com/package/emdash/v/${VERSION}
+
+          ログのどの段階（validate / typecheck / テスト / build / 実際のサイト）で落ちたかを確かめ、
+          修正のプルリクエストを作ってください。直ったら、この Issue は次の定期実行で自動で閉じます。
+          BODY
+          )"
+          fi
+
+      - name: 直っていたら Issue を閉じる
+        if: success() && github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.ver.outputs.emdash }}
+        run: |
+          for number in $(gh issue list --label emdash-compat --state open --json number --jq '.[].number'); do
+            gh issue close "$number" --comment "EmDash ${VERSION} で動作確認が通りました（${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}）。"
+          done

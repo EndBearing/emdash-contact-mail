@@ -37,7 +37,9 @@
 		"registry:login": "emdash-plugin login",
 		"registry:publish": "emdash-plugin publish",
 		"registry:release-setup": "emdash-plugin release setup",
-		"prepublishOnly": "npm run validate && npm test && npm run build"
+		"prepublishOnly": "npm run validate && npm test && npm run build",
+		"version": "npm run build && git add dist",
+		"smoke": "bash scripts/smoke-site.sh"
 	},
 	"peerDependencies": {
 		"astro": ">=5.0.0",
