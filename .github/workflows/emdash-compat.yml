@@ -144,11 +144,12 @@ jobs:
             1. AGENTS.md と、そこで指定されている skills/creating-plugins/SKILL.md を最後まで読む
             2. `gh run view ${{ github.run_id }} --log-failed` で、どの段階（validate / typecheck / テスト / build / 実際のサイト）で落ちたかを確かめる
             3. EmDash の前の版と ${{ needs.test.outputs.emdash }} の変更点を調べて、原因を特定する
-            4. プラグインを直す。テストを消したり弱めたりして通すのは禁止
+            4. プラグインを直す。直してよいのは src/、astro/、emdash-plugin.jsonc、tests/、scripts/ と、必要なら依存のバージョンだけ。動きは変えない。信頼の約束（capabilities、allowedHosts、storage、公開ルート）は、新しい EmDash がどうしても求める場合を除いて変えず、変えた場合はその理由をプルリクエストに必ず書く。テストを消したり弱めたりして通すのは禁止
             5. `npm run validate`、`npm run typecheck`、`npx vitest run`、`npm run build` がすべて通ることを確かめる
-            6. `fix/emdash-${{ needs.test.outputs.emdash }}` ブランチに commit して push し、main 向けのプルリクエストを、ラベル `emdash-compat` を付けて作る。本文には、原因・直したところ・確かめたことと、`emdash-compat` ラベルの開いている Issue の番号を書く
-            7. 原因がプラグインではなく EmDash 側の不具合だと判断したら、コードは直さず、その Issue に調べた結果をコメントする
+            6. コミットの作者を「Endbear <12399424+EndBearing@users.noreply.github.com>」にして（git config user.name / user.email を設定する）、`fix/emdash-${{ needs.test.outputs.emdash }}` ブランチに commit して push し、main 向けのプルリクエストを、ラベル `emdash-compat` を付けて作る。本文には、原因・直したところ・確かめたことと、`emdash-compat` ラベルの開いている Issue の番号を書く
+            7. `emdash-compat` ラベルの開いている Issue に、短い報告とプルリクエストのリンクを日本語でコメントする
+            8. 原因がプラグインではなく EmDash 側の不具合だと判断したら、コードは直さず、その Issue に調べた結果をコメントする
 
-            main への直接の push、バージョンの変更、npm やレジストリへの公開はしない。
+            プルリクエストのマージ、main への直接の push、package.json の version の変更、npm やレジストリへの公開、Issue を閉じること（直ったら毎日の動作確認が自動で閉じる）はしない。
           claude_args: |
             --allowedTools "Read,Edit,Write,Glob,Grep,Bash(npm:*),Bash(npx:*),Bash(gh:*),Bash(git:*)"
