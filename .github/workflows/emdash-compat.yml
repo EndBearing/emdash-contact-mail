@@ -27,6 +27,8 @@ jobs:
   test:
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    outputs:
+      emdash: ${{ steps.ver.outputs.emdash }}
     steps:
       - uses: actions/checkout@v4
 
@@ -91,3 +93,62 @@ jobs:
           for number in $(gh issue list --label emdash-compat --state open --json number --jq '.[].number'); do
             gh issue close "$number" --comment "EmDash ${VERSION} で動作確認が通りました（${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}）。"
           done
+
+  # 定期・手動の動作確認が失敗したら、Claude に原因を調べて修正のプルリクエストを作らせる。
+  # Issue を GITHUB_TOKEN で作っても別のワークフローは起動しないため、ここで続けて呼ぶ。
+  # 書き込みの権限は、このジョブだけに与える。
+  fix:
+    needs: test
+    if: failure() && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: write
+      issues: write
+      pull-requests: write
+      actions: read
+      id-token: write
+    steps:
+      - name: 修正のプルリクエストが開いていれば何もしない
+        id: open_fix
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          n=$(gh pr list --repo "$GITHUB_REPOSITORY" --label emdash-compat --state open --json number --jq 'length')
+          echo "open=$n" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@v4
+        if: steps.open_fix.outputs.open == '0'
+
+      - uses: actions/setup-node@v4
+        if: steps.open_fix.outputs.open == '0'
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: 依存を入れて、EmDash ${{ needs.test.outputs.emdash }} に差し替える
+        if: steps.open_fix.outputs.open == '0'
+        run: |
+          npm ci
+          npm install --no-save --no-audit --no-fund "emdash@${{ needs.test.outputs.emdash }}" @emdash-cms/plugin-test@latest
+
+      - name: Claude が原因を調べて直す
+        if: steps.open_fix.outputs.open == '0'
+        uses: anthropics/claude-code-action@v1
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          prompt: |
+            EmDash ${{ needs.test.outputs.emdash }} で、このプラグインの定期の動作確認が失敗しました。
+            失敗した実行: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+
+            1. AGENTS.md と、そこで指定されている skills/creating-plugins/SKILL.md を最後まで読む
+            2. `gh run view ${{ github.run_id }} --log-failed` で、どの段階（validate / typecheck / テスト / build / 実際のサイト）で落ちたかを確かめる
+            3. EmDash の前の版と ${{ needs.test.outputs.emdash }} の変更点を調べて、原因を特定する
+            4. プラグインを直す。テストを消したり弱めたりして通すのは禁止
+            5. `npm run validate`、`npm run typecheck`、`npx vitest run`、`npm run build` がすべて通ることを確かめる
+            6. `fix/emdash-${{ needs.test.outputs.emdash }}` ブランチに commit して push し、main 向けのプルリクエストを、ラベル `emdash-compat` を付けて作る。本文には、原因・直したところ・確かめたことと、`emdash-compat` ラベルの開いている Issue の番号を書く
+            7. 原因がプラグインではなく EmDash 側の不具合だと判断したら、コードは直さず、その Issue に調べた結果をコメントする
+
+            main への直接の push、バージョンの変更、npm やレジストリへの公開はしない。
+          claude_args: |
+            --allowedTools "Read,Edit,Write,Glob,Grep,Bash(npm:*),Bash(npx:*),Bash(gh:*),Bash(git:*)"
