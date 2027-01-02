@@ -7,7 +7,7 @@ A sandboxed [EmDash](https://emdashcms.com) plugin for contact forms that **emai
 Contact Mail sends contact-form messages straight to your inbox and **never stores them on your site**. Names, email addresses and message bodies are not written to the database; only a delivery log (time, form, result, character count) is kept for 90 days.
 
 - **Several forms**, each at its own URL (for example `/contact` and `/work/apply`)
-- **11 field types** (text, email, phone, URL, number, date, dropdown, radio, checkboxes, consent) with validation presets, checked in the browser and again on the server
+- **11 field types** (text, email, phone, URL, number, date, dropdown, radio, checkboxes, consent; consent text may include HTML links) with validation presets, checked in the browser and again on the server
 - **Input → review → sent** flow
 - **Editable emails**: the notification to you and an optional auto-reply, with placeholders such as `{{name}}` and `{{all_fields}}`
 - **Spam protection**: Cloudflare Turnstile, a honeypot field and an hourly limit per sender (IP addresses are hashed, never stored)
@@ -36,6 +36,8 @@ If an email cannot be sent, nothing is saved and the sender is told it did not g
    A sandboxed plugin cannot add pages, so this small Astro integration does it. `layout` is optional: your layout receives `title`, `description` and `lang` and renders `<slot />`. The plugin ID is found automatically. Forms take priority over other pages at the same URL. Restyle with the `--cm-*` CSS variables.
 5. Open **Contact Mail → Settings** in the admin sidebar and enter the recipient address and both Turnstile keys.
 6. Open **Contact Mail → Forms**, adjust the first form (it lives at `/contact`) and visit the page.
+
+When every line under "Setup status" on the Settings page shows ✅, you are ready.
 
 ### Without the registry (from source)
 
@@ -89,11 +91,16 @@ Email placeholders: `{{form_name}}`, `{{all_fields}}`, and `{{<field key>}}` for
 
 ## FAQ
 
+**How do I reply to a message?**
+The notification email's Reply-To is, by default, the form's email field, so pressing "Reply" in your mail app answers the sender.
+You can change the field in Form → Notification email → "Field to use as Reply-To".
+A form without an email field can't set Reply-To; add an email field in the Fields tab.
+
 **Is anything stored?**
-Only a delivery log: time, form name, result, failure reason and the number of characters entered. It is deleted after 90 days. A salted hash of the sender's IP address is kept for up to two days for the hourly limit.
+Only a delivery log: time, form name, result, failure reason and the number of characters entered. It is deleted after 90 days. The failure warning in the delivery log is calculated from this log only; nothing new is stored. A salted hash of the sender's IP address is kept for up to two days for the hourly limit.
 
 **What happens if the email fails?**
-Nothing is saved. The sender sees an error asking them to try again later, and the log records the failure.
+Nothing is saved. The sender sees an error asking them to try again later, and the log records the failure. If 3 or more of the latest 10 deliveries in the past 7 days failed, or the latest 3 all failed, the delivery log and dashboard widget show a warning (spam-trap and hourly-limit entries are not counted).
 
 **Can someone abuse the auto-reply?**
 The auto-reply goes to the address typed into the form, so it could be pointed at someone else. Turnstile and the hourly limit apply, and we recommend keeping free-text fields out of the auto-reply body.

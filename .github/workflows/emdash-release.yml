@@ -1,0 +1,75 @@
+# Publishes the version tagged contact-mail@x.y.z to npm and to the EmDash plugin registry.
+# No stored credentials: both use GitHub's OIDC token. This file is generated from the development repository.
+name: Release
+
+on:
+  push:
+    tags: ["contact-mail@*"]
+
+permissions: {}
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  npm:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write # npm trusted publishing
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+          package-manager-cache: false
+      - name: Check that the tag matches package.json
+        run: test "contact-mail@$(node -p 'require("./package.json").version')" = "$GITHUB_REF_NAME"
+      - run: npm ci
+      - name: Publish to npm
+        run: |
+          version="${GITHUB_REF_NAME#*@}"
+          if npm view "emdash-contact-mail@${version}" version 2> /dev/null | grep -qx "$version"; then
+            echo "${version} is already on npm"
+          else
+            npm publish # prepublishOnly runs validate, tests and build
+          fi
+
+  registry:
+    needs: npm
+    runs-on: ubuntu-latest
+    timeout-minutes: 60 # the first run waits for approval in the browser
+    permissions:
+      contents: read
+      id-token: write # EmDash release service
+      attestations: write # build provenance
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - run: npm ci
+      - name: Prepare plugin release
+        id: prepare
+        run: npx --no-install emdash-plugin release prepare "$GITHUB_REF_NAME" --dir . --out-dir .emdash-release
+      - name: Create build provenance
+        id: attest
+        uses: actions/attest-build-provenance@977bb373ede98d70efdf65b84cb5f73e068dcc2a # v3
+        with:
+          subject-path: ${{ steps.prepare.outputs.bundle-file }}
+      - name: Publish plugin
+        uses: emdash-cms/emdash/apps/release-action@main
+        with:
+          service-url: https://releases.emdashcms.com
+          publisher-did: ${{ steps.prepare.outputs.publisher-did }}
+          bundle-file: ${{ steps.prepare.outputs.bundle-file }}
+          plugin-directory: ${{ steps.prepare.outputs.plugin-directory }}
+          provenance-file: ${{ steps.attest.outputs.bundle-path }}

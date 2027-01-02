@@ -9,7 +9,7 @@ const descriptor = Object.freeze({
 	"id": "contact-mail",
 	"displayName": "Contact Mail",
 	"description": "Contact forms that email you and store nothing. Several forms, custom fields, auto-replies, Turnstile. English and Japanese.",
-	"version": "0.1.2",
+	"version": "0.2.0",
 	"format": "standard",
 	"entrypoint": "emdash-contact-mail/sandbox",
 	"capabilities": [

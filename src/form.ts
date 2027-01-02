@@ -2,6 +2,7 @@
  * フォームの定義（項目・文言・メール）と、入力のチェック。
  * すべてのフォームは ctx.kv の "forms" にまとめて保存する（src/store.ts）。
  */
+import { sanitizeHtml } from "./html";
 import { LANG_CODES, t, type Lang, type MessageKey } from "./i18n";
 
 export const FIELD_TYPES = ["text", "textarea", "email", "tel", "url", "number", "date", "select", "radio", "checkbox", "consent"] as const;
@@ -143,7 +144,8 @@ export function normalizeField(raw: Record<string, unknown>, key: string): Field
 		type,
 		required: raw.required === true,
 		placeholder: s(raw.placeholder, 200),
-		help: s(raw.help, 500),
+		// 上限は入力の長さ（1000文字）。サニタイズで rel の追加や閉じタグの補完が入るため、保存結果はそれより長くなることがある
+		help: type === "consent" ? sanitizeHtml(s(raw.help, 1000)) : s(raw.help, 500),
 		options: CHOICE_TYPES.includes(type) ? [...new Set(options)] : [],
 		preset: TEXT_TYPES.includes(type) && PRESET_KEYS.includes(raw.preset as Preset) ? (raw.preset as Preset) : "none",
 		min: n(raw.min),
@@ -194,6 +196,15 @@ export function normalizeForm(raw: unknown, fallbackId: string): FormDef {
 
 export const oneLine = (v: string) => v.replace(/[\r\n]+/g, " ").trim();
 
+/** 管理者宛メールの返信先。指定の項目の値が、改行を含まないメールアドレスのときだけ返す */
+export function adminReplyTo(form: FormDef, values: Map<string, Value>): string | undefined {
+	if (!form.adminMail.replyTo) return undefined;
+	const raw = values.get(form.adminMail.replyTo);
+	if (typeof raw !== "string") return undefined;
+	const v = oneLine(raw);
+	return v === raw && EMAIL_RE.test(v) ? v : undefined;
+}
+
 /** サイトに渡す項目の定義（プリセットを正規表現とメッセージに展開） */
 export function publicField(f: Field, lang: Lang) {
 	const preset = typePreset(f, lang);
@@ -203,7 +214,7 @@ export function publicField(f: Field, lang: Lang) {
 		type: f.type,
 		required: f.required,
 		placeholder: f.placeholder,
-		help: f.help,
+		help: f.type === "consent" ? sanitizeHtml(f.help) : f.help,
 		options: f.options,
 		min: f.min,
 		max: f.max,

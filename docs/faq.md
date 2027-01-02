@@ -12,3 +12,8 @@ This is an EmDash 1.6 issue: that button opens the plugin without a page name. U
 
 **Why does the browser Back button leave the forms screen?**
 Admin screens built with Block Kit do not change the URL as you move between them. Use the back buttons at the top of each screen.
+
+**How do I reply to a message?**
+The notification email's Reply-To is, by default, the form's email field, so pressing "Reply" in your mail app answers the sender.
+You can change the field in Form → Notification email → "Field to use as Reply-To".
+A form without an email field can't set Reply-To; add an email field in the Fields tab.

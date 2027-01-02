@@ -1,6 +1,6 @@
 {
 	"name": "emdash-contact-mail",
-	"version": "0.1.2",
+	"version": "0.2.0",
 	"type": "module",
 	"packageManager": "npm@10.9.9",
 	"main": "dist/index.mjs",

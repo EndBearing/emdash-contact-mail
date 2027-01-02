@@ -17,3 +17,5 @@
    A sandboxed plugin cannot add pages, so this small Astro integration does it. `layout` is optional: your layout receives `title`, `description` and `lang` and renders `<slot />`. The plugin ID is found automatically. Forms take priority over other pages at the same URL. Restyle with the `--cm-*` CSS variables.
 5. Open **Contact Mail → Settings** in the admin sidebar and enter the recipient address and both Turnstile keys.
 6. Open **Contact Mail → Forms**, adjust the first form (it lives at `/contact`) and visit the page.
+
+When every line under "Setup status" on the Settings page shows ✅, you are ready.

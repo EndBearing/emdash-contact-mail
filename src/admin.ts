@@ -257,6 +257,7 @@ export async function formsPage(ctx: PluginContext, input: Interaction, lang: La
 						{
 							label: L("admin.tab.adminMail"),
 							blocks: [
+								...(emailOptions.length === 1 ? [{ type: "banner", variant: "alert", description: L("admin.mail.replyToUnavailable") }] : []),
 								{ type: "context", text: L("admin.mail.vars", { vars }) },
 								{
 									type: "form",

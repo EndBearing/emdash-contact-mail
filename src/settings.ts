@@ -5,6 +5,7 @@
  */
 import type { PluginContext } from "emdash/plugin";
 import { t, type Lang, type MessageKey } from "./i18n";
+import { loadForms } from "./store";
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -38,12 +39,34 @@ export async function settingsPage(ctx: PluginContext, input: Interaction, lang:
 		ctx.settings.get<string>("turnstileSecret"),
 		ctx.settings.get<number>("perHour"),
 	]);
+	const forms = await loadForms(ctx);
+	const enabledForms = forms.filter((f) => f.enabled);
+
+	// 保存済みの設定を読むだけの「設定の状態」。シークレットキーは入っているかどうかだけを見る
+	const checks: Array<{ ok: boolean; key: "notifyTo" | "email" | "siteKey" | "secret" | "form" }> = [
+		{ ok: Boolean(notifyTo?.trim()) || (enabledForms.length > 0 && enabledForms.every((f) => Boolean(f.notifyTo?.trim()))), key: "notifyTo" },
+		{ ok: Boolean(ctx.email), key: "email" },
+		{ ok: Boolean(siteKey?.trim()), key: "siteKey" },
+		{ ok: Boolean(secret), key: "secret" },
+		{ ok: enabledForms.length > 0, key: "form" },
+	];
+	const todo = checks.filter((c) => !c.ok).length;
+	const statusLines = checks.map((c) =>
+		c.ok
+			? `✅ ${L(`admin.settings.status.${c.key}` as MessageKey)}`
+			: `⚠️ ${L(`admin.settings.status.${c.key}` as MessageKey)}: ${L(`admin.settings.status.${c.key}.fix` as MessageKey)}`,
+	);
 
 	return {
 		...(toast ? { toast } : {}),
 		blocks: [
 			{ type: "header", text: L("admin.settings.title") },
 			{ type: "context", text: L("admin.settings.intro") },
+			{ type: "section", text: L("admin.settings.status.title") },
+			...statusLines.map((text) => ({ type: "context", text })),
+			todo
+				? { type: "banner", variant: "alert", title: t(lang, "admin.settings.status.todo", { n: todo }) }
+				: { type: "banner", title: L("admin.settings.status.ready") },
 			{
 				type: "form",
 				block_id: "settings",

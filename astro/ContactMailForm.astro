@@ -78,7 +78,7 @@ const textMax = (f: PublicField) => (["text", "textarea", "email", "tel", "url"]
 									</span>
 									<label class="choice">
 										<input type="checkbox" name={f.key} value="yes" aria-describedby={`c-${f.key}-err`} />
-										{f.help || m["public.consentDefault"]}
+										<span class="choice__text">{f.help ? <Fragment set:html={f.help} /> : m["public.consentDefault"]}</span>
 									</label>
 								</>
 							) : (
@@ -524,6 +524,10 @@ const textMax = (f: PublicField) => (["text", "textarea", "email", "tel", "url"]
 		gap: 10px;
 		min-height: 32px;
 		cursor: pointer;
+	}
+	.choice__text a {
+		color: var(--_accent);
+		text-decoration: underline;
 	}
 	.choice input {
 		width: 18px;

@@ -1,9 +1,10 @@
 import type { PluginContext, SandboxedPlugin } from "emdash/plugin";
 import { formsPage } from "./admin";
 import { settingsPage } from "./settings";
-import { checkField, oneLine, publicField, readValue, renderTemplate, type Value } from "./form";
+import { adminReplyTo, checkField, oneLine, publicField, readValue, renderTemplate, type Value } from "./form";
 import { publicMessages, t, toLang, type Lang, type MessageKey } from "./i18n";
 import { findFormByPath, loadForms } from "./store";
+import { assessDelivery } from "./health";
 
 /**
  * Contact Mail
@@ -233,11 +234,11 @@ const plugin: SandboxedPlugin = {
 				}
 
 				// 管理者宛
-				const replyTo = form.adminMail.replyTo ? String(values.get(form.adminMail.replyTo) ?? "") : "";
+				const replyTo = adminReplyTo(form, values);
 				try {
 					await ctx.email!.send({
 						to: notifyTo,
-						...(EMAIL_RE.test(replyTo) ? { replyTo } : {}),
+						...(replyTo ? { replyTo } : {}),
 						subject: renderTemplate(form.adminMail.subject, form, values, true),
 						text: renderTemplate(form.adminMail.body, form, values),
 					});
@@ -281,7 +282,30 @@ const plugin: SandboxedPlugin = {
 				const isWidget = typeof input.page === "string" && input.page.startsWith("widget:");
 				const limit = isWidget ? 10 : 50;
 				const c = await readConfig(ctx);
-				const recent = await ctx.storage.deliveries!.query({ orderBy: { createdAt: "desc" }, limit });
+				// 表示は limit 件。警告の判定には、表示件数と関係なく最新 50 件を使う
+				const latest = await ctx.storage.deliveries!.query({ orderBy: { createdAt: "desc" }, limit: 50 });
+				const recent = { items: latest.items.slice(0, limit) };
+				const health = assessDelivery(latest.items.map((i) => i.data as Delivery));
+				const sep = lang === "ja" ? "、" : ", ";
+				const warning = health.warn
+					? [
+							{
+								type: "banner",
+								variant: "alert",
+								title: L("admin.log.warn.title"),
+								description: [
+									L("admin.log.warn.summary", { failed: health.failed, total: health.total }),
+									L("admin.log.warn.reasons", {
+										list: health.reasons
+											.slice(0, 3)
+											.map((r) => lang === "ja" ? `${L(`reason.${r.reason}` as MessageKey)}（${r.count} 件）` : `${L(`reason.${r.reason}` as MessageKey)} (${r.count})`)
+											.join(sep),
+									}),
+									L("admin.log.warn.where"),
+								].join("\n"),
+							},
+						]
+					: [];
 				const missing = [
 					!c.notifyTo && L("admin.log.missing.notifyTo"),
 					!ctx.email && L("admin.log.missing.email"),
@@ -300,6 +324,7 @@ const plugin: SandboxedPlugin = {
 									description: L("admin.log.missing", { list: missing.join(lang === "ja" ? "、" : ", ") }),
 								}
 							: { type: "banner", title: L("admin.log.ready"), description: L("admin.log.readyText", { to: c.notifyTo! }) },
+						...warning,
 						{
 							type: "table",
 							page_action_id: "log",

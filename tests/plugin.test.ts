@@ -2,6 +2,8 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { createPluginTestHost, type PluginTestHost } from "@emdash-cms/plugin-test";
 
+import { adminReplyTo, newField, newForm, normalizeForm } from "../src/form";
+
 let host: PluginTestHost | undefined;
 
 afterEach(async () => {
@@ -240,6 +242,66 @@ describe("list tables", () => {
 			const after = dup.blocks.find((b) => b.type === "table") as { rows: Array<Record<string, unknown>> };
 			expect(after.rows).toHaveLength(2);
 			expect(after.rows[1]).toMatchObject({ path: "/contact-2", status: "停止中" });
+		} finally {
+			await rt.dispose();
+		}
+	});
+});
+
+describe("admin Reply-To (replyTo)", () => {
+	const email = (key: string) => newField({ key, label: key, type: "email" });
+	const base = () => newForm("en", "f1", "/contact");
+
+	it("a new form replies to its email field by default", () => {
+		const f = base();
+		expect(f.adminMail.replyTo).toBe("email");
+		expect(f.fields.find((x) => x.key === "email")?.type).toBe("email");
+	});
+
+	it("adminReplyTo returns the sender's address", () => {
+		expect(adminReplyTo(base(), new Map([["email", "taro@example.com"]]))).toBe("taro@example.com");
+	});
+
+	it("adminReplyTo rejects values with line breaks (header injection)", () => {
+		const v = adminReplyTo(base(), new Map([["email", "a@example.com\r\nBcc: x@example.com"]]));
+		expect(v).toBeUndefined();
+	});
+
+	it("adminReplyTo is undefined for empty values or an empty replyTo", () => {
+		expect(adminReplyTo(base(), new Map([["email", ""]]))).toBeUndefined();
+		const f = base();
+		f.adminMail.replyTo = "";
+		expect(adminReplyTo(f, new Map([["email", "taro@example.com"]]))).toBeUndefined();
+	});
+
+	it("normalizeForm empties replyTo when the form has no email field", () => {
+		const f = base();
+		f.fields = f.fields.filter((x) => x.type !== "email");
+		expect(normalizeForm(f, "f1").adminMail.replyTo).toBe("");
+	});
+
+	it("normalizeForm empties replyTo when it points at a text field", () => {
+		const f = base();
+		f.adminMail.replyTo = "name";
+		expect(normalizeForm(f, "f1").adminMail.replyTo).toBe("");
+		f.fields.push(email("work_mail"));
+		f.adminMail.replyTo = "work_mail";
+		expect(normalizeForm(f, "f1").adminMail.replyTo).toBe("work_mail");
+	});
+
+	it("the notification tab warns only when the form has no email field", async () => {
+		const { createPluginRuntimeTestHost } = await import("@emdash-cms/plugin-test");
+		const rt = await createPluginRuntimeTestHost();
+		try {
+			const c = (await rt.transport.invokeRoute("config", undefined, { method: "GET", url: "https://example.test/x?path=/contact" })) as { id: string };
+			const withEmail = await rt.admin.act("/forms", "edit_form", { value: { form: c.id }, locale: "en" });
+			expect(JSON.stringify(withEmail.blocks)).not.toContain("Reply-To can't be set");
+
+			await rt.admin.act("/forms", "delete_field", { value: { form: c.id, field: "email" }, locale: "en" });
+			const en = JSON.stringify((await rt.admin.act("/forms", "edit_form", { value: { form: c.id }, locale: "en" })).blocks);
+			const ja = JSON.stringify((await rt.admin.act("/forms", "edit_form", { value: { form: c.id }, locale: "ja" })).blocks);
+			expect(en).toContain("This form has no email field, so Reply-To can't be set.");
+			expect(ja).toContain("このフォームにはメールアドレス項目がないため、返信先を設定できません。");
 		} finally {
 			await rt.dispose();
 		}
